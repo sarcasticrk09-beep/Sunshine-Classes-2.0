@@ -1996,6 +1996,8 @@ export const SEED_TOPPERS: Topper[] = [
     board: 'CBSE',
     achievementCaption: 'Subjects: Maths, Science, Social Science, Hindi, English',
     desc: 'Subjects: Maths, Science, Social Science, Hindi, English',
+    photoUrl: 'https://lh3.googleusercontent.com/d/153wyI--QMh-Yp4D8Kw_IVLSigRPx6yo0=w800',
+    img: 'https://lh3.googleusercontent.com/d/153wyI--QMh-Yp4D8Kw_IVLSigRPx6yo0=w800',
     displayOrder: 1,
     isFeatured: true,
     status: 'PUBLISHED'
@@ -2012,6 +2014,8 @@ export const SEED_TOPPERS: Topper[] = [
     board: 'CBSE',
     achievementCaption: 'Subjects: English, Hindi, Maths Standard, Social Science, Science, Information Technology',
     desc: 'Subjects: English, Hindi, Maths Standard, Social Science, Science, Information Technology',
+    photoUrl: 'https://lh3.googleusercontent.com/d/13IxDlN9QslQU8k5WSzwIcxi74bubabSH=w800',
+    img: 'https://lh3.googleusercontent.com/d/13IxDlN9QslQU8k5WSzwIcxi74bubabSH=w800',
     displayOrder: 2,
     isFeatured: true,
     status: 'PUBLISHED'
@@ -2044,6 +2048,8 @@ export const SEED_TOPPERS: Topper[] = [
     board: 'CBSE',
     achievementCaption: 'Outstanding Performance in Board Examinations',
     desc: 'Outstanding Performance in Board Examinations',
+    photoUrl: 'https://lh3.googleusercontent.com/d/15kdl7r63S_OO7wVvAkhOwTXEaUv7RxbO=w800',
+    img: 'https://lh3.googleusercontent.com/d/15kdl7r63S_OO7wVvAkhOwTXEaUv7RxbO=w800',
     displayOrder: 4,
     isFeatured: true,
     status: 'PUBLISHED'
@@ -2060,6 +2066,8 @@ export const SEED_TOPPERS: Topper[] = [
     board: 'CBSE',
     achievementCaption: 'Subjects: Hindi, English, Maths, Science, Social Science',
     desc: 'Subjects: Hindi, English, Maths, Science, Social Science',
+    photoUrl: 'https://lh3.googleusercontent.com/d/19Kh-V9A4VVDRWW-f8k-PCq_CRDEm3m9K=w800',
+    img: 'https://lh3.googleusercontent.com/d/19Kh-V9A4VVDRWW-f8k-PCq_CRDEm3m9K=w800',
     displayOrder: 5,
     isFeatured: true,
     status: 'PUBLISHED'
@@ -2076,6 +2084,8 @@ export const SEED_TOPPERS: Topper[] = [
     board: 'CBSE',
     achievementCaption: 'Subjects: Information Technology, Science, Mathematics',
     desc: 'Subjects: Information Technology, Science, Mathematics',
+    photoUrl: 'https://lh3.googleusercontent.com/d/1JFJNOr-39O1EpPz2L7d3bpLfwGUfaepb=w800',
+    img: 'https://lh3.googleusercontent.com/d/1JFJNOr-39O1EpPz2L7d3bpLfwGUfaepb=w800',
     displayOrder: 6,
     isFeatured: true,
     status: 'PUBLISHED'
@@ -2092,6 +2102,8 @@ export const SEED_TOPPERS: Topper[] = [
     board: 'CBSE',
     achievementCaption: 'Academic Merit Distinction Score',
     desc: 'Academic Merit Distinction Score',
+    photoUrl: 'https://lh3.googleusercontent.com/d/1DvXzIpGgSwQ0GgumxKk2QbW8wpw-hxO2=w800',
+    img: 'https://lh3.googleusercontent.com/d/1DvXzIpGgSwQ0GgumxKk2QbW8wpw-hxO2=w800',
     displayOrder: 7,
     isFeatured: true,
     status: 'PUBLISHED'

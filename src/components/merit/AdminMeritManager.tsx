@@ -29,6 +29,7 @@ import * as XLSX from 'xlsx';
 import { Topper, SubscriptionConfig } from '../../types';
 import { TopperCard, getTopperInitials } from './TopperCard';
 import { CloudinaryUpload } from '../CloudinaryUpload';
+import { resolveTopperPhotoUrl } from '../../utils/topperDrivePhotos';
 
 interface AdminMeritManagerProps {
   toppers: Topper[];
@@ -649,7 +650,7 @@ export const AdminMeritManager: React.FC<AdminMeritManagerProps> = ({
               {filteredToppers.map((top, index) => {
                 const isSelected = selectedIds.includes(top.id);
                 const isPublished = top.status !== 'DRAFT';
-                const photo = top.photoUrl || top.img;
+                const photo = resolveTopperPhotoUrl(top);
                 const initials = getTopperInitials(top.name);
 
                 return (
@@ -694,7 +695,7 @@ export const AdminMeritManager: React.FC<AdminMeritManagerProps> = ({
                     <div className="flex items-start gap-3 my-2">
                       <div className="relative h-14 w-14 rounded-full border-2 border-amber-300 overflow-hidden shrink-0 bg-indigo-950 text-white flex items-center justify-center font-black text-base">
                         {photo ? (
-                          <img src={photo} alt={top.name} className="h-full w-full object-cover" />
+                          <img src={photo} alt={top.name} referrerPolicy="no-referrer" className="h-full w-full object-cover object-top" />
                         ) : (
                           <span>{initials}</span>
                         )}

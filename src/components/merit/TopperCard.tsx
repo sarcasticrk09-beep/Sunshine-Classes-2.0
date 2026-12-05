@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Award, GraduationCap, Trophy, ChevronRight, User } from 'lucide-react';
 import { Topper } from '../../types';
+import { resolveTopperPhotoUrl } from '../../utils/topperDrivePhotos';
 
 export const getTopperInitials = (name: string): string => {
   if (!name) return 'SC';
@@ -49,9 +50,13 @@ export const TopperCard: React.FC<TopperCardProps> = ({
   const studentClass = topper.studentClass || topper.class || 'Class 10';
   const academicYear = topper.academicYear || topper.year || '2025-2026';
   const board = topper.board || 'CBSE';
-  const photo = topper.photoUrl || topper.img;
+  const photo = resolveTopperPhotoUrl(topper);
   const initials = getTopperInitials(name);
   const avatarGradient = getAvatarGradient(name);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [photo]);
 
   const cardId = `${idPrefix}-${topper.id || 'item'}`;
 
@@ -89,7 +94,7 @@ export const TopperCard: React.FC<TopperCardProps> = ({
                 decoding="async"
                 referrerPolicy="no-referrer"
                 onError={() => setImgError(true)}
-                className="h-11 w-11 sm:h-16 sm:w-16 rounded-xl sm:rounded-2xl object-cover ring-2 ring-amber-400/60 dark:ring-amber-500/60 shadow-xs sm:shadow-md group-hover:scale-105 transition-transform duration-300"
+                className="h-11 w-11 sm:h-16 sm:w-16 rounded-xl sm:rounded-2xl object-cover object-top ring-2 ring-amber-400/60 dark:ring-amber-500/60 shadow-xs sm:shadow-md group-hover:scale-105 transition-transform duration-300"
               />
             ) : (
               <div className={`h-11 w-11 sm:h-16 sm:w-16 rounded-xl sm:rounded-2xl bg-gradient-to-br ${avatarGradient} text-white font-black text-xs sm:text-lg flex items-center justify-center ring-2 ring-amber-400/60 dark:ring-amber-500/60 shadow-xs sm:shadow-md tracking-wider select-none group-hover:scale-105 transition-transform duration-300`}>

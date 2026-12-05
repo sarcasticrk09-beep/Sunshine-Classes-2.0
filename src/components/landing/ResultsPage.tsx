@@ -1,8 +1,9 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Trophy, Award, Sparkles, Search, GraduationCap, X, CheckCircle2, Share2, Medal, User, BookOpen } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Topper, Testimonial } from '../../types';
 import { TopperCard, getTopperInitials } from '../merit/TopperCard';
+import { enrichToppersWithDrivePhotos, resolveTopperPhotoUrl } from '../../utils/topperDrivePhotos';
 
 interface ResultsPageProps {
   toppers?: Topper[];
@@ -121,15 +122,18 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
 
   // Selected topper for detail modal
   const [selectedTopper, setSelectedTopper] = useState<Topper | null>(null);
+  const [featuredImgError, setFeaturedImgError] = useState(false);
+  const [modalImgError, setModalImgError] = useState(false);
   const [selectedYear, setSelectedYear] = useState<string>('ALL');
   const [selectedClass, setSelectedClass] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [copiedLink, setCopiedLink] = useState(false);
 
   const activeToppers = useMemo(() => {
-    const list = (toppers && toppers.length > 0 && !toppers.some(t => t.name === 'Priya Mishra' || t.id === 'top1'))
+    const rawList = (toppers && toppers.length > 0 && !toppers.some(t => t.name === 'Priya Mishra' || t.id === 'top1'))
       ? toppers.filter(t => t.status !== 'DRAFT')
       : defaultToppers;
+    const list = enrichToppersWithDrivePhotos(rawList);
     
     // Sort descending by percentage score
     return list.sort((a, b) => {
@@ -162,6 +166,17 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
   const featuredTopScorer = useMemo(() => {
     return activeToppers.find(t => t.isFeatured !== false) || activeToppers[0];
   }, [activeToppers]);
+
+  const featuredPhotoUrl = featuredTopScorer ? resolveTopperPhotoUrl(featuredTopScorer) : '';
+  const selectedPhotoUrl = selectedTopper ? resolveTopperPhotoUrl(selectedTopper) : '';
+
+  useEffect(() => {
+    setFeaturedImgError(false);
+  }, [featuredPhotoUrl]);
+
+  useEffect(() => {
+    setModalImgError(false);
+  }, [selectedPhotoUrl]);
 
   // Filtered toppers for the main grid
   const filteredToppers = useMemo(() => {
@@ -248,11 +263,13 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
               <div className="flex items-center gap-5 sm:gap-6">
                 {/* Photo / Avatar */}
                 <div className="relative shrink-0">
-                  {featuredTopScorer.photoUrl || featuredTopScorer.img ? (
+                  {featuredPhotoUrl && !featuredImgError ? (
                     <img
-                      src={featuredTopScorer.photoUrl || featuredTopScorer.img}
+                      src={featuredPhotoUrl}
                       alt={featuredTopScorer.name}
-                      className="h-20 w-20 sm:h-24 sm:w-24 rounded-3xl object-cover ring-4 ring-amber-400 shadow-xl group-hover:scale-105 transition-transform duration-300"
+                      referrerPolicy="no-referrer"
+                      onError={() => setFeaturedImgError(true)}
+                      className="h-20 w-20 sm:h-24 sm:w-24 rounded-3xl object-cover object-top ring-4 ring-amber-400 shadow-xl group-hover:scale-105 transition-transform duration-300"
                     />
                   ) : (
                     <div className="h-20 w-20 sm:h-24 sm:w-24 rounded-3xl bg-gradient-to-br from-amber-500 via-amber-600 to-indigo-900 text-white font-black text-2xl sm:text-3xl flex items-center justify-center ring-4 ring-amber-400 shadow-xl tracking-wider select-none group-hover:scale-105 transition-transform duration-300">
@@ -473,11 +490,13 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
               {/* Modal Student Header */}
               <div className="flex items-start gap-5 pt-2">
                 <div className="relative shrink-0">
-                  {selectedTopper.photoUrl || selectedTopper.img ? (
+                  {selectedPhotoUrl && !modalImgError ? (
                     <img
-                      src={selectedTopper.photoUrl || selectedTopper.img}
+                      src={selectedPhotoUrl}
                       alt={selectedTopper.name}
-                      className="h-20 w-20 rounded-2xl object-cover ring-4 ring-amber-400 shadow-lg"
+                      referrerPolicy="no-referrer"
+                      onError={() => setModalImgError(true)}
+                      className="h-20 w-20 rounded-2xl object-cover object-top ring-4 ring-amber-400 shadow-lg"
                     />
                   ) : (
                     <div className="h-20 w-20 rounded-2xl bg-gradient-to-br from-amber-500 via-amber-600 to-indigo-900 text-white font-black text-2xl flex items-center justify-center ring-4 ring-amber-400 shadow-lg select-none">

@@ -92,6 +92,10 @@ import {
 import { safeSetItem, safeGetItem } from './utils/safeLocalStorage';
 import { generateReceiptPdf } from './lib/pdfGenerator';
 import { lazyWithRetry } from './utils/lazyWithRetry';
+import {
+  enrichToppersWithDrivePhotos,
+  fetchLiveDriveTopperPhotos
+} from './utils/topperDrivePhotos';
 
 import LandingPage from './components/LandingPage';
 const StudentDashboard = lazyWithRetry(() => import('./components/StudentDashboard'), 'StudentDashboard');
@@ -518,10 +522,11 @@ export default function App() {
   const [toppers, setToppers] = useState<Topper[]>(() => {
     const raw = getOrSeedLocal('toppers', SEED_TOPPERS);
     if (!raw || raw.length === 0 || raw.some(t => t.name === 'Priya Mishra' || t.id === 'top1')) {
-      safeSetItem('sunshine_toppers', JSON.stringify(SEED_TOPPERS));
-      return SEED_TOPPERS;
+      const seeded = enrichToppersWithDrivePhotos(SEED_TOPPERS);
+      safeSetItem('sunshine_toppers', JSON.stringify(seeded));
+      return seeded;
     }
-    return raw;
+    return enrichToppersWithDrivePhotos(raw);
   });
   const [studyMaterials, setStudyMaterials] = useState<StudyMaterial[]>(() =>
     mergeFeaturedSeedStudyMaterials(getOrSeedLocal('study_materials', SEED_STUDY_MATERIALS))
@@ -1325,12 +1330,13 @@ export default function App() {
       syncState('fee_statuses', migratedFeeStatuses);
     }
 
-    const finalToppers = (!loadedToppers || loadedToppers.length === 0 || loadedToppers.some(t => t.name === 'Priya Mishra' || t.id === 'top1' || t.name === 'Anuj Soni' || t.academicYear === '2025-2026' || (t.name === 'Zaina Siddiqui' && t.academicYear === '2024-2025'))) 
+    const baseToppers = (!loadedToppers || loadedToppers.length === 0 || loadedToppers.some(t => t.name === 'Priya Mishra' || t.id === 'top1' || t.name === 'Anuj Soni' || t.academicYear === '2025-2026' || (t.name === 'Zaina Siddiqui' && t.academicYear === '2024-2025'))) 
       ? SEED_TOPPERS 
       : loadedToppers;
+    const finalToppers = enrichToppersWithDrivePhotos(baseToppers);
 
-    if (finalToppers !== loadedToppers) {
-      syncState('toppers', SEED_TOPPERS);
+    if (baseToppers !== loadedToppers) {
+      syncState('toppers', finalToppers);
     }
 
     const cleanedLoadedStudyMaterials = Array.isArray(loadedStudyMaterials)
@@ -1405,6 +1411,13 @@ export default function App() {
       }
     };
     loadStateAndData();
+
+    // Refresh live Google Drive topper photos asynchronously (non-blocking)
+    fetchLiveDriveTopperPhotos().then((photoMap) => {
+      if (photoMap && Object.keys(photoMap).length > 0) {
+        setToppers((prev) => enrichToppersWithDrivePhotos(prev, photoMap));
+      }
+    });
   }, []);
 
   // Database Connection Watchdog to monitor Supabase health, auto-recover on stalls, and log connection diagnostics

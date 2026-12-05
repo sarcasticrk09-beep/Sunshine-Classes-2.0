@@ -2,6 +2,7 @@ import React from 'react';
 import { Trophy, ArrowRight, GraduationCap } from 'lucide-react';
 import { Topper } from '../../types';
 import { TopperCard } from '../merit/TopperCard';
+import { enrichToppersWithDrivePhotos } from '../../utils/topperDrivePhotos';
 
 interface ToppersSectionProps {
   toppers?: Topper[];
@@ -49,9 +50,10 @@ export const ToppersSection: React.FC<ToppersSectionProps> = ({
   ];
 
   // Filter published & featured toppers if available
-  const listToFilter = (toppers && toppers.length > 0 && !toppers.some(t => t.name === 'Priya Mishra' || t.id === 'top1')) 
+  const rawListToFilter = (toppers && toppers.length > 0 && !toppers.some(t => t.name === 'Priya Mishra' || t.id === 'top1')) 
     ? toppers 
     : defaultToppers;
+  const listToFilter = enrichToppersWithDrivePhotos(rawListToFilter);
   const publishedToppers = listToFilter.filter(t => t.status !== 'DRAFT');
   const featuredToppers = publishedToppers.filter(t => t.isFeatured !== false);
   const itemsToDisplay = (featuredToppers.length > 0 ? featuredToppers : publishedToppers).slice(0, 3);

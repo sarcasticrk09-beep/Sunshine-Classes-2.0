@@ -4983,6 +4983,103 @@ Sunshine Classes — *Excellence in Education* ☀️`;
     }
   });
 
+  // Live Google Drive Folder Topper Photos Endpoint (Public Shared Folder)
+  const DRIVE_TOPPER_FOLDER_ID = process.env.GOOGLE_DRIVE_TOPPERS_FOLDER_ID || "1yIzq620gJZcBOjn7HySSfdOoJ7wK0lWI";
+  const DRIVE_TOPPER_CACHE_TTL_MS = 10 * 60 * 1000;
+  let cachedDriveTopperPayload: {
+    data: {
+      folderId: string;
+      folderUrl: string;
+      photos: Array<{ fileId: string; title: string; normalizedName: string; photoUrl: string }>;
+      photoMap: Record<string, string>;
+    };
+    expiresAt: number;
+  } | null = null;
+
+  app.get("/api/drive/topper-photos", async (_req, res) => {
+    try {
+      const folderId = /^[a-zA-Z0-9_-]{10,80}$/.test(DRIVE_TOPPER_FOLDER_ID)
+        ? DRIVE_TOPPER_FOLDER_ID
+        : "1yIzq620gJZcBOjn7HySSfdOoJ7wK0lWI";
+      const folderUrl = `https://drive.google.com/drive/folders/${folderId}?usp=sharing`;
+
+      if (cachedDriveTopperPayload && Date.now() < cachedDriveTopperPayload.expiresAt) {
+        return res.status(200).json(cachedDriveTopperPayload.data);
+      }
+
+      const driveRes = await fetch(
+        `https://drive.google.com/embeddedfolderview?id=${encodeURIComponent(folderId)}`,
+        {
+          headers: {
+            "User-Agent": "Mozilla/5.0 (compatible; SunshineClassesERP/1.0)",
+            "Accept": "text/html,application/xhtml+xml",
+          },
+        }
+      );
+
+      if (!driveRes.ok) {
+        return res.status(200).json({
+          folderId,
+          folderUrl,
+          photos: [],
+          photoMap: {},
+          unavailable: true,
+        });
+      }
+
+      const html = await driveRes.text();
+      const entryRegex = /id="entry-([a-zA-Z0-9_-]+)"[\s\S]*?<div class="flip-entry-title">([^<]+)<\/div>/g;
+      const photos: Array<{ fileId: string; title: string; normalizedName: string; photoUrl: string }> = [];
+      const photoMap: Record<string, string> = {};
+
+      let match: RegExpExecArray | null;
+      while ((match = entryRegex.exec(html)) !== null) {
+        const fileId = match[1]?.trim();
+        const rawTitle = (match[2] || "")
+          .replace(/&amp;/g, "&")
+          .replace(/&#39;/g, "'")
+          .replace(/&quot;/g, '"')
+          .trim();
+
+        if (!fileId || !rawTitle) continue;
+        // Skip non-student utility files such as WhatsApp QR codes
+        if (/whatsapp\s*qr/i.test(rawTitle) || /\bqr\s*code\b/i.test(rawTitle)) continue;
+
+        const normalizedName = rawTitle
+          .replace(/\.[a-z0-9]{2,5}$/i, "")
+          .split(/\s*[-–—|]\s*/)[0]
+          .toLowerCase()
+          .replace(/[^a-z\s]/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+
+        if (!normalizedName) continue;
+
+        const photoUrl = `https://lh3.googleusercontent.com/d/${fileId}=w800`;
+        photos.push({ fileId, title: rawTitle, normalizedName, photoUrl });
+        if (!photoMap[normalizedName]) {
+          photoMap[normalizedName] = photoUrl;
+        }
+      }
+
+      const payload = { folderId, folderUrl, photos, photoMap };
+      cachedDriveTopperPayload = {
+        data: payload,
+        expiresAt: Date.now() + DRIVE_TOPPER_CACHE_TTL_MS,
+      };
+      return res.status(200).json(payload);
+    } catch (err) {
+      console.warn("[Drive Topper Photos] Fallback triggered due to fetch error:", err);
+      return res.status(200).json({
+        folderId: DRIVE_TOPPER_FOLDER_ID,
+        folderUrl: `https://drive.google.com/drive/folders/${DRIVE_TOPPER_FOLDER_ID}?usp=sharing`,
+        photos: [],
+        photoMap: {},
+        unavailable: true,
+      });
+    }
+  });
+
   // 2. Vite middleware setup for Development & SPA Asset Routing
   const isProduction = process.env.NODE_ENV === "production" || !!process.env.RENDER || !!process.env.VERCEL || !!process.env.RAILWAY_ENVIRONMENT;
   if (!isProduction) {
