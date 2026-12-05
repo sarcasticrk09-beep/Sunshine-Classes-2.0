@@ -1,6 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Trophy, Award, Sparkles, Search, GraduationCap, X, CheckCircle2, Share2, Medal, User, BookOpen } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import { Search, X, Share2, Check } from 'lucide-react';
 import { Topper, Testimonial } from '../../types';
 import { TopperCard, getTopperInitials } from '../merit/TopperCard';
 import { enrichToppersWithDrivePhotos, resolveTopperPhotoUrl } from '../../utils/topperDrivePhotos';
@@ -9,42 +8,17 @@ interface ResultsPageProps {
   toppers?: Topper[];
   testimonials?: Testimonial[];
   onEnrollClick?: (className?: string) => void;
-  onSubmitReview?: (review: Omit<Testimonial, "id">) => void;
+  onSubmitReview?: (review: Omit<Testimonial, 'id'>) => void;
 }
-
-const containerVariants = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: {
-      staggerChildren: 0.08,
-      delayChildren: 0.1
-    }
-  }
-};
-
-const itemVariants: any = {
-  hidden: { opacity: 0, y: 20, scale: 0.98 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    scale: 1,
-    transition: {
-      duration: 0.4,
-      ease: "easeOut"
-    }
-  }
-};
 
 export const ResultsPage: React.FC<ResultsPageProps> = ({
   toppers = []
 }) => {
-  // Real Spreadsheet Toppers Fallback Data
   const defaultToppers: Topper[] = [
-    { 
-      id: 'top-sheet-1', 
-      name: 'Alaukik Mani Bajpai', 
-      percentage: '91.60%', 
+    {
+      id: 'top-sheet-1',
+      name: 'Alaukik Mani Bajpai',
+      percentage: '91.60%',
       studentClass: 'Class 10',
       academicYear: '2024',
       board: 'CBSE',
@@ -52,10 +26,10 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       isFeatured: true,
       status: 'PUBLISHED'
     },
-    { 
-      id: 'top-sheet-2', 
-      name: 'Uday Gupta', 
-      percentage: '90.80%', 
+    {
+      id: 'top-sheet-2',
+      name: 'Uday Gupta',
+      percentage: '90.80%',
       studentClass: 'Class 10',
       academicYear: '2026',
       board: 'CBSE',
@@ -63,10 +37,10 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       isFeatured: true,
       status: 'PUBLISHED'
     },
-    { 
-      id: 'top-sheet-3', 
-      name: 'Rajeev Kumar Verma', 
-      percentage: '90.20%', 
+    {
+      id: 'top-sheet-3',
+      name: 'Rajeev Kumar Verma',
+      percentage: '90.20%',
       studentClass: 'Class 10',
       academicYear: '2022',
       board: 'CBSE',
@@ -74,10 +48,10 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       isFeatured: true,
       status: 'PUBLISHED'
     },
-    { 
-      id: 'top-sheet-4', 
-      name: 'Ayushi Raj', 
-      percentage: '87.00%', 
+    {
+      id: 'top-sheet-4',
+      name: 'Ayushi Raj',
+      percentage: '87.00%',
       studentClass: 'Class 10',
       academicYear: '2025',
       board: 'CBSE',
@@ -85,10 +59,10 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       isFeatured: true,
       status: 'PUBLISHED'
     },
-    { 
-      id: 'top-sheet-5', 
-      name: 'Zaina Siddiqui', 
-      percentage: '86.80%', 
+    {
+      id: 'top-sheet-5',
+      name: 'Zaina Siddiqui',
+      percentage: '86.80%',
       studentClass: 'Class 10',
       academicYear: '2025',
       board: 'CBSE',
@@ -96,10 +70,10 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       isFeatured: true,
       status: 'PUBLISHED'
     },
-    { 
-      id: 'top-sheet-6', 
-      name: 'Harshita Mishra', 
-      percentage: '86.00%', 
+    {
+      id: 'top-sheet-6',
+      name: 'Harshita Mishra',
+      percentage: '86.00%',
       studentClass: 'Class 10',
       academicYear: '2026',
       board: 'CBSE',
@@ -107,10 +81,10 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       isFeatured: true,
       status: 'PUBLISHED'
     },
-    { 
-      id: 'top-sheet-7', 
-      name: 'Kaushlendra Raj', 
-      percentage: '81.80%', 
+    {
+      id: 'top-sheet-7',
+      name: 'Kaushlendra Raj',
+      percentage: '81.80%',
       studentClass: 'Class 10',
       academicYear: '2025',
       board: 'CBSE',
@@ -120,9 +94,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
     }
   ];
 
-  // Selected topper for detail modal
   const [selectedTopper, setSelectedTopper] = useState<Topper | null>(null);
-  const [featuredImgError, setFeaturedImgError] = useState(false);
   const [modalImgError, setModalImgError] = useState(false);
   const [selectedYear, setSelectedYear] = useState<string>('ALL');
   const [selectedClass, setSelectedClass] = useState<string>('ALL');
@@ -130,20 +102,19 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
   const [copiedLink, setCopiedLink] = useState(false);
 
   const activeToppers = useMemo(() => {
-    const rawList = (toppers && toppers.length > 0 && !toppers.some(t => t.name === 'Priya Mishra' || t.id === 'top1'))
-      ? toppers.filter(t => t.status !== 'DRAFT')
-      : defaultToppers;
+    const rawList =
+      toppers && toppers.length > 0 && !toppers.some(t => t.name === 'Priya Mishra' || t.id === 'top1')
+        ? toppers.filter(t => t.status !== 'DRAFT')
+        : defaultToppers;
     const list = enrichToppersWithDrivePhotos(rawList);
-    
-    // Sort descending by percentage score
-    return list.sort((a, b) => {
-      const numA = parseFloat((a.percentage || a.score || '0').replace('%', ''));
-      const numB = parseFloat((b.percentage || b.score || '0').replace('%', ''));
+
+    return [...list].sort((a, b) => {
+      const numA = parseFloat((a.percentage || a.score || '0').replace('%', '')) || 0;
+      const numB = parseFloat((b.percentage || b.score || '0').replace('%', '')) || 0;
       return numB - numA;
     });
   }, [toppers]);
 
-  // Extract available years & classes for filter chips
   const availableYears = useMemo(() => {
     const years = new Set<string>();
     activeToppers.forEach(t => {
@@ -162,247 +133,139 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
     return Array.from(classes).sort();
   }, [activeToppers]);
 
-  // Featured Top Scorer (#1)
-  const featuredTopScorer = useMemo(() => {
-    return activeToppers.find(t => t.isFeatured !== false) || activeToppers[0];
-  }, [activeToppers]);
-
-  const featuredPhotoUrl = featuredTopScorer ? resolveTopperPhotoUrl(featuredTopScorer) : '';
-  const selectedPhotoUrl = selectedTopper ? resolveTopperPhotoUrl(selectedTopper) : '';
-
-  useEffect(() => {
-    setFeaturedImgError(false);
-  }, [featuredPhotoUrl]);
-
-  useEffect(() => {
-    setModalImgError(false);
-  }, [selectedPhotoUrl]);
-
-  // Filtered toppers for the main grid
   const filteredToppers = useMemo(() => {
+    const query = searchQuery.toLowerCase().trim();
     return activeToppers.filter(top => {
       const yearMatch = selectedYear === 'ALL' || (top.academicYear || top.year) === selectedYear;
       const classMatch = selectedClass === 'ALL' || (top.studentClass || top.class) === selectedClass;
-      const searchMatch = !searchQuery.trim() || top.name.toLowerCase().includes(searchQuery.toLowerCase().trim());
+      const searchMatch = !query || top.name.toLowerCase().includes(query);
       return yearMatch && classMatch && searchMatch;
     });
   }, [activeToppers, selectedYear, selectedClass, searchQuery]);
 
+  const selectedPhotoUrl = selectedTopper ? resolveTopperPhotoUrl(selectedTopper) : '';
+
+  useEffect(() => {
+    setModalImgError(false);
+    setCopiedLink(false);
+  }, [selectedPhotoUrl, selectedTopper?.id]);
+
+  // Close lightbox on Escape key
+  useEffect(() => {
+    if (!selectedTopper) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedTopper(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedTopper]);
+
   const handleShare = () => {
     if (navigator.clipboard && selectedTopper) {
-      navigator.clipboard.writeText(`${window.location.origin}/#results`);
+      navigator.clipboard.writeText(`${window.location.origin}/results`);
       setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 2500);
+      setTimeout(() => setCopiedLink(false), 2200);
     }
   };
 
+  const cleanedModalCaption = selectedTopper
+    ? (selectedTopper.achievementCaption || selectedTopper.desc || '')
+        .replace(/St\.\s*Xavier'?s?\s*School[^|]*\|?/gi, '')
+        .replace(/^[\s|]+|[\s|]+$/g, '')
+        .trim() || 'Consistent academic performance in CBSE Board Examinations.'
+    : '';
+
   return (
-    <div id="results-canonical-container" className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 sm:py-16 space-y-12 animate-fade-in">
-      
-      {/* 1. HERO HEADER SECTION */}
-      <motion.div 
-        initial={{ opacity: 0, y: -16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, ease: 'easeOut' }}
-        className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white p-8 sm:p-12 border border-slate-800 shadow-2xl space-y-6"
-      >
-        <div className="absolute -top-32 -right-32 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none"></div>
-        <div className="absolute -bottom-32 -left-32 w-96 h-96 bg-indigo-500/15 rounded-full blur-3xl pointer-events-none"></div>
+    <div
+      id="results-canonical-container"
+      className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-8 sm:space-y-10"
+    >
+      {/* 1. MINIMAL EDITORIAL HEADER */}
+      <header className="border-b border-slate-200 dark:border-slate-800 pb-6 sm:pb-8 space-y-3">
+        <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">
+          Sunshine Classes · Academic Merit Roll
+        </p>
 
-        <div className="relative z-10 max-w-3xl space-y-4">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-black text-xs uppercase tracking-widest shadow-xs">
-            <Trophy size={14} className="text-amber-400" />
-            <span>Sunshine Hall of Excellence</span>
-          </div>
-
-          <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl font-black text-white leading-tight">
-            Celebrating High Academic Achievements & Board Toppers
-          </h1>
-
-          <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
-            Honoring the dedication, perseverance, and outstanding examination scores achieved by Sunshine Classes students in CBSE Board Examinations.
-          </p>
-
-          {/* Key Honor Stats Pills */}
-          <div className="pt-2 flex flex-wrap gap-3 text-xs font-extrabold text-amber-200">
-            <span className="px-3 py-1.5 rounded-xl bg-white/10 backdrop-blur-md border border-white/10 flex items-center gap-1.5">
-              <CheckCircle2 size={14} className="text-amber-400" />
-              <span>100% Board Pass Rate</span>
-            </span>
-            <span className="px-3 py-1.5 rounded-xl bg-white/10 backdrop-blur-md border border-white/10 flex items-center gap-1.5">
-              <Medal size={14} className="text-amber-400" />
-              <span>90%+ Score Benchmark</span>
-            </span>
-            <span className="px-3 py-1.5 rounded-xl bg-white/10 backdrop-blur-md border border-white/10 flex items-center gap-1.5">
-              <Award size={14} className="text-amber-400" />
-              <span>Verified Sunshine Alumni</span>
-            </span>
-          </div>
-        </div>
-      </motion.div>
-
-      {/* 2. FEATURED TOP SCORER SPOTLIGHT */}
-      {featuredTopScorer && (
-        <section id="section-featured-top-scorer" className="space-y-4">
-          <div className="flex items-center gap-2 text-xs font-black uppercase text-amber-600 dark:text-amber-400 tracking-widest">
-            <Sparkles size={16} />
-            <span>Highest Board Scorer Spotlight</span>
-          </div>
-
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.98 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.4 }}
-            onClick={() => setSelectedTopper(featuredTopScorer)}
-            className="group relative rounded-3xl bg-gradient-to-r from-amber-500/10 via-indigo-900/10 to-slate-900/10 dark:from-amber-500/20 dark:via-indigo-950 dark:to-slate-900 border-2 border-amber-400/50 dark:border-amber-500/40 p-6 sm:p-8 shadow-xl hover:shadow-2xl hover:border-amber-400 transition-all duration-300 cursor-pointer overflow-hidden"
-          >
-            <div className="absolute top-0 right-0 translate-x-8 -translate-y-8 w-64 h-64 bg-amber-400/10 rounded-full blur-2xl pointer-events-none"></div>
-
-            <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-6">
-              {/* Left Column: Student Details */}
-              <div className="flex items-center gap-5 sm:gap-6">
-                {/* Photo / Avatar */}
-                <div className="relative shrink-0">
-                  {featuredPhotoUrl && !featuredImgError ? (
-                    <img
-                      src={featuredPhotoUrl}
-                      alt={featuredTopScorer.name}
-                      referrerPolicy="no-referrer"
-                      onError={() => setFeaturedImgError(true)}
-                      className="h-20 w-20 sm:h-24 sm:w-24 rounded-3xl object-cover object-top ring-4 ring-amber-400 shadow-xl group-hover:scale-105 transition-transform duration-300"
-                    />
-                  ) : (
-                    <div className="h-20 w-20 sm:h-24 sm:w-24 rounded-3xl bg-gradient-to-br from-amber-500 via-amber-600 to-indigo-900 text-white font-black text-2xl sm:text-3xl flex items-center justify-center ring-4 ring-amber-400 shadow-xl tracking-wider select-none group-hover:scale-105 transition-transform duration-300">
-                      {getTopperInitials(featuredTopScorer.name)}
-                    </div>
-                  )}
-                  <div className="absolute -bottom-2 -right-2 h-8 w-8 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center shadow-md border-2 border-white dark:border-slate-900">
-                    <Trophy size={16} className="fill-slate-950" />
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-amber-500 text-slate-950 font-black text-[10px] uppercase tracking-wider">
-                    <Award size={12} />
-                    <span>Rank #1 Highest Board Score</span>
-                  </div>
-                  <h2 className="font-display font-black text-2xl sm:text-3xl text-slate-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
-                    {featuredTopScorer.name}
-                  </h2>
-                  <p className="text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300 flex items-center gap-2">
-                    <GraduationCap size={15} className="text-amber-500" />
-                    <span>{featuredTopScorer.studentClass || featuredTopScorer.class} • {featuredTopScorer.board || 'CBSE'}</span>
-                    <span>•</span>
-                    <span>Passing Year: {featuredTopScorer.academicYear || featuredTopScorer.year}</span>
-                  </p>
-                </div>
-              </div>
-
-              {/* Right Column: Score Badge & Action */}
-              <div className="shrink-0 flex items-center gap-4 w-full md:w-auto justify-between md:justify-end border-t md:border-t-0 border-slate-200 dark:border-slate-800 pt-4 md:pt-0">
-                <div className="text-right">
-                  <span className="text-3xl sm:text-4xl font-black text-amber-600 dark:text-amber-400 tracking-tight block">
-                    {featuredTopScorer.percentage || featuredTopScorer.score}
-                  </span>
-                  <span className="text-xs font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">
-                    Overall Percentage
-                  </span>
-                </div>
-
-                <button
-                  id="btn-view-featured-profile"
-                  type="button"
-                  className="rounded-2xl bg-indigo-900 hover:bg-indigo-950 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 font-black text-xs px-5 py-3 transition-colors shadow-md flex items-center gap-2 cursor-pointer"
-                >
-                  <User size={14} />
-                  <span>View Full Profile</span>
-                </button>
-              </div>
-            </div>
-          </motion.div>
-        </section>
-      )}
-
-      {/* 3. FILTER CHIPS & SEARCH BAR */}
-      <section id="section-toppers-filters" className="space-y-4 pt-2">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
-          <div className="space-y-1">
-            <h2 className="font-display text-2xl font-black text-slate-900 dark:text-white">
-              Toppers Roll Call
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Showing {filteredToppers.length} high achievers
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <div className="space-y-2 max-w-2xl">
+            <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 dark:text-white [text-wrap:balance]">
+              Board Results &amp; Achievers
+            </h1>
+            <p className="text-sm sm:text-[15px] text-slate-600 dark:text-slate-400 leading-relaxed">
+              Verified Class 10 examination results from Sunshine Classes students across Hardoi district and Pihani.
             </p>
           </div>
 
-          {/* Search Box */}
-          <div className="relative w-full md:w-72">
-            <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              id="input-search-toppers"
-              type="text"
-              placeholder="Search topper by name..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 pl-10 pr-4 py-2.5 text-xs font-semibold text-slate-800 dark:text-slate-200 placeholder-slate-400 outline-none focus:border-amber-500 dark:focus:border-amber-400 transition-colors"
-            />
-            {searchQuery && (
-              <button
-                id="btn-clear-topper-search"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-              >
-                <X size={14} />
-              </button>
-            )}
+          {/* Unboxed Proof Metadata */}
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
+            <span>100% Board Pass Rate</span>
+            <span aria-hidden="true">·</span>
+            <span>{activeToppers.length} Verified Achievers</span>
+            <span aria-hidden="true">·</span>
+            <span>CBSE &amp; UP Board</span>
           </div>
         </div>
+      </header>
 
-        {/* Filter Chips Row */}
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          <span className="text-xs font-black uppercase text-slate-400 mr-2">Filter Year:</span>
-          
-          <button
-            id="chip-filter-year-all"
-            type="button"
-            onClick={() => setSelectedYear('ALL')}
-            className={`rounded-full px-4 py-1.5 text-xs font-extrabold transition-all cursor-pointer ${
-              selectedYear === 'ALL'
-                ? 'bg-amber-500 text-slate-950 shadow-xs'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-            }`}
+      {/* 2. CLEAN YEAR FILTER BAR & SEARCH */}
+      <section
+        id="section-toppers-filters"
+        className="flex flex-col md:flex-row md:items-center justify-between gap-4"
+      >
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Segmented Year Selector */}
+          <div
+            role="group"
+            aria-label="Filter results by passing year"
+            className="inline-flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-900 p-1 overflow-x-auto max-w-full scrollbar-none"
           >
-            All Years
-          </button>
-
-          {availableYears.map(yr => (
             <button
-              key={`chip-year-${yr}`}
-              id={`chip-filter-year-${yr.replace(/\s+/g, '-')}`}
+              id="chip-filter-year-all"
               type="button"
-              onClick={() => setSelectedYear(yr)}
-              className={`rounded-full px-4 py-1.5 text-xs font-extrabold transition-all cursor-pointer ${
-                selectedYear === yr
-                  ? 'bg-amber-500 text-slate-950 shadow-xs'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+              onClick={() => setSelectedYear('ALL')}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer min-h-[34px] ${
+                selectedYear === 'ALL'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              Passing Year: {yr}
+              All Years
             </button>
-          ))}
 
+            {availableYears.map(yr => (
+              <button
+                key={`chip-year-${yr}`}
+                id={`chip-filter-year-${yr.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
+                type="button"
+                onClick={() => setSelectedYear(yr)}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors duration-150 tabular-nums whitespace-nowrap shrink-0 cursor-pointer min-h-[34px] ${
+                  selectedYear === yr
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {yr}
+              </button>
+            ))}
+          </div>
+
+          {/* Optional Class Selector (only rendered when multiple classes exist) */}
           {availableClasses.length > 1 && (
-            <>
-              <div className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-2 hidden sm:block"></div>
-              <span className="text-xs font-black uppercase text-slate-400 mr-2">Class:</span>
+            <div
+              role="group"
+              aria-label="Filter results by class"
+              className="inline-flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-900 p-1"
+            >
               <button
                 id="chip-filter-class-all"
                 type="button"
                 onClick={() => setSelectedClass('ALL')}
-                className={`rounded-full px-4 py-1.5 text-xs font-extrabold transition-all cursor-pointer ${
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer min-h-[34px] ${
                   selectedClass === 'ALL'
-                    ? 'bg-indigo-900 text-white shadow-xs'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 All Classes
@@ -410,174 +273,199 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
               {availableClasses.map(cls => (
                 <button
                   key={`chip-cls-${cls}`}
-                  id={`chip-filter-class-${cls.replace(/\s+/g, '-')}`}
+                  id={`chip-filter-class-${cls.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
                   type="button"
                   onClick={() => setSelectedClass(cls)}
-                  className={`rounded-full px-4 py-1.5 text-xs font-extrabold transition-all cursor-pointer ${
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer min-h-[34px] ${
                     selectedClass === cls
-                      ? 'bg-indigo-900 text-white shadow-xs'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   {cls}
                 </button>
               ))}
-            </>
+            </div>
           )}
+        </div>
+
+        {/* Quiet Search Input & Result Count */}
+        <div className="flex items-center gap-4 w-full md:w-auto">
+          <span className="hidden lg:inline text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
+            {filteredToppers.length} {filteredToppers.length === 1 ? 'student' : 'students'}
+          </span>
+
+          <div className="relative flex-1 md:w-64">
+            <Search
+              size={15}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+            />
+            <input
+              id="input-search-toppers"
+              type="text"
+              placeholder="Search student name..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 pl-9 pr-8 py-2 text-xs font-medium text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-amber-500 dark:focus:border-amber-400 transition-colors min-h-[38px]"
+            />
+            {searchQuery && (
+              <button
+                id="btn-clear-topper-search"
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-0.5 cursor-pointer"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
         </div>
       </section>
 
-      {/* 4. RESPONSIVE TOPPER CARDS GRID */}
+      {/* 3. EDITORIAL PORTRAIT GRID */}
       {filteredToppers.length > 0 ? (
-        <motion.div 
-          key={`topper-grid-yr-${selectedYear}-cls-${selectedClass}-srch-${searchQuery}`}
-          variants={containerVariants}
-          initial="hidden"
-          animate="visible"
-          className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3"
-        >
-          {filteredToppers.map((top, idx) => (
-            <motion.div 
-              key={top.id || `results-page-topper-${idx}`}
-              variants={itemVariants}
-            >
+        <section aria-label="Board exam achievers portrait gallery">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 sm:gap-x-6 gap-y-8 sm:gap-y-10">
+            {filteredToppers.map((top, idx) => (
               <TopperCard
+                key={top.id || `results-page-topper-${idx}`}
                 topper={top}
                 onSelect={(topper) => setSelectedTopper(topper)}
                 idPrefix="results-page-topper"
               />
-            </motion.div>
-          ))}
-        </motion.div>
+            ))}
+          </div>
+        </section>
       ) : (
-        <div className="py-16 text-center rounded-3xl bg-slate-50 dark:bg-slate-900/50 border border-dashed border-slate-200 dark:border-slate-800 space-y-3">
-          <GraduationCap size={40} className="mx-auto text-slate-400" />
-          <h3 className="font-display font-black text-lg text-slate-700 dark:text-slate-300">
-            No toppers found matching your filter criteria
-          </h3>
-          <p className="text-xs text-slate-500">
-            Try resetting the year or class filter chips above to view all merit achievers.
+        <div className="py-16 text-center border-t border-b border-slate-200 dark:border-slate-800 space-y-3">
+          <p className="font-display text-base font-semibold text-slate-900 dark:text-white">
+            No matching results found
+          </p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Try switching the year filter or clearing your search query.
           </p>
           <button
             id="btn-reset-topper-filters"
-            onClick={() => { setSelectedYear('ALL'); setSelectedClass('ALL'); setSearchQuery(''); }}
-            className="mt-2 rounded-xl bg-amber-500 text-slate-950 font-black text-xs px-4 py-2 hover:bg-amber-400 transition-colors cursor-pointer"
+            type="button"
+            onClick={() => {
+              setSelectedYear('ALL');
+              setSelectedClass('ALL');
+              setSearchQuery('');
+            }}
+            className="mt-1 inline-flex items-center justify-center rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 font-semibold text-xs px-4 py-2 hover:bg-slate-800 dark:hover:bg-amber-400 transition-colors cursor-pointer min-h-[38px]"
           >
-            Reset Filters
+            Reset filters
           </button>
         </div>
       )}
 
-      {/* 5. TOPPER DETAIL MODAL */}
-      <AnimatePresence>
-        {selectedTopper && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 16 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 16 }}
-              className="relative w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden p-6 sm:p-8 space-y-6"
+      {/* 4. ACHIEVER DETAIL LIGHTBOX MODAL */}
+      {selectedTopper && (
+        <div
+          id="modal-topper-detail-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-topper-name"
+          onClick={() => setSelectedTopper(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-950/75 backdrop-blur-xs"
+        >
+          <div
+            id="modal-topper-detail-dialog"
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-2xl rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden grid grid-cols-1 sm:grid-cols-12"
+          >
+            <button
+              id="btn-close-topper-modal"
+              type="button"
+              aria-label="Close student profile"
+              onClick={() => setSelectedTopper(null)}
+              className="absolute top-3.5 right-3.5 z-10 h-9 w-9 rounded-full bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
             >
-              {/* Top Close Button */}
-              <button
-                id="btn-close-topper-modal"
-                onClick={() => setSelectedTopper(null)}
-                className="absolute top-5 right-5 h-9 w-9 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <X size={18} />
-              </button>
+              <X size={16} />
+            </button>
 
-              {/* Modal Student Header */}
-              <div className="flex items-start gap-5 pt-2">
-                <div className="relative shrink-0">
-                  {selectedPhotoUrl && !modalImgError ? (
-                    <img
-                      src={selectedPhotoUrl}
-                      alt={selectedTopper.name}
-                      referrerPolicy="no-referrer"
-                      onError={() => setModalImgError(true)}
-                      className="h-20 w-20 rounded-2xl object-cover object-top ring-4 ring-amber-400 shadow-lg"
-                    />
-                  ) : (
-                    <div className="h-20 w-20 rounded-2xl bg-gradient-to-br from-amber-500 via-amber-600 to-indigo-900 text-white font-black text-2xl flex items-center justify-center ring-4 ring-amber-400 shadow-lg select-none">
-                      {getTopperInitials(selectedTopper.name)}
-                    </div>
-                  )}
-                  <div className="absolute -bottom-1 -right-1 h-6 w-6 rounded-lg bg-amber-400 text-slate-950 flex items-center justify-center shadow-xs">
-                    <Trophy size={13} className="fill-slate-950" />
-                  </div>
+            {/* Left Column: 4:5 Portrait */}
+            <div className="sm:col-span-5 bg-slate-100 dark:bg-slate-950 aspect-[4/5] sm:aspect-auto sm:min-h-[340px]">
+              {selectedPhotoUrl && !modalImgError ? (
+                <img
+                  src={selectedPhotoUrl}
+                  alt={selectedTopper.name}
+                  referrerPolicy="no-referrer"
+                  onError={() => setModalImgError(true)}
+                  className="h-full w-full object-cover object-top"
+                />
+              ) : (
+                <div className="h-full w-full flex items-center justify-center bg-slate-100 dark:bg-slate-950 select-none">
+                  <span className="font-display text-4xl font-semibold text-slate-400 dark:text-slate-600">
+                    {getTopperInitials(selectedTopper.name)}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Right Column: Clean Editorial Details */}
+            <div className="sm:col-span-7 p-6 sm:p-7 flex flex-col justify-between gap-6">
+              <div className="space-y-5">
+                <div className="space-y-1 pr-8">
+                  <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">
+                    Verified Board Result
+                  </p>
+                  <h2
+                    id="modal-topper-name"
+                    className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white leading-snug"
+                  >
+                    {selectedTopper.name}
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    <span>{selectedTopper.studentClass || selectedTopper.class || 'Class 10'}</span>
+                    <span className="mx-1.5" aria-hidden="true">·</span>
+                    <span>{selectedTopper.board || 'CBSE'} Board</span>
+                    <span className="mx-1.5" aria-hidden="true">·</span>
+                    <span className="tabular-nums">
+                      Batch {selectedTopper.academicYear || selectedTopper.year}
+                    </span>
+                  </p>
                 </div>
 
-                <div className="space-y-1 pr-6">
-                  <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase text-amber-600 dark:text-amber-400 tracking-wider">
-                    <Award size={12} />
-                    <span>Sunshine Merit Roll</span>
+                <div className="border-y border-slate-200 dark:border-slate-800 py-4 flex items-baseline justify-between gap-4">
+                  <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    Overall Board Percentage
                   </span>
-                  <h3 className="font-display font-black text-2xl text-slate-900 dark:text-white leading-tight">
-                    {selectedTopper.name}
-                  </h3>
-                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                    {selectedTopper.studentClass || selectedTopper.class} • {selectedTopper.board || 'CBSE'} Board
+                  <span className="font-display text-3xl font-bold tabular-nums text-slate-900 dark:text-white">
+                    {selectedTopper.percentage || selectedTopper.score}
+                  </span>
+                </div>
+
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Academic Remarks
+                  </p>
+                  <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                    {cleanedModalCaption}
                   </p>
                 </div>
               </div>
 
-              {/* Score Showcase Ring / Box */}
-              <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-500/10 via-indigo-500/10 to-blue-500/10 border border-amber-300/50 dark:border-amber-700/50 flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
-                    Board Examination Result
-                  </span>
-                  <span className="text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-                    {selectedTopper.percentage || selectedTopper.score}
-                  </span>
-                </div>
-                <div className="text-right">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
-                    Passing Year
-                  </span>
-                  <span className="text-base font-black text-amber-600 dark:text-amber-400">
-                    {selectedTopper.academicYear || selectedTopper.year}
-                  </span>
-                </div>
-              </div>
-
-              {/* Subject Breakdown & Achievements */}
-              <div className="space-y-2">
-                <div className="flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-slate-400">
-                  <BookOpen size={14} className="text-amber-500" />
-                  <span>Academic Remarks & Achievements</span>
-                </div>
-                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 leading-relaxed">
-                  {(selectedTopper.achievementCaption || selectedTopper.desc || '')
-                    .replace(/St\.\s*Xavier'?s?\s*School[^|]*\|?/gi, '')
-                    .replace(/^[\s|]+|[\s|]+$/g, '')
-                    .trim() || 'Outstanding performance and high distinction standard in Board Examinations.'}
-                </div>
-              </div>
-
-              {/* Official Sunshine Verification Seal */}
-              <div className="pt-2 flex items-center justify-between border-t border-slate-100 dark:border-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                <span className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
-                  <CheckCircle2 size={14} />
-                  <span>Verified Sunshine Classes Record</span>
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  Sunshine Classes, Pihani
                 </span>
-                
+
                 <button
                   id="btn-share-topper-profile"
                   type="button"
                   onClick={handleShare}
-                  className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer min-h-[34px]"
                 >
-                  <Share2 size={13} />
-                  <span>{copiedLink ? 'Link Copied!' : 'Share'}</span>
+                  {copiedLink ? <Check size={13} className="text-emerald-600 dark:text-emerald-400" /> : <Share2 size={13} />}
+                  <span>{copiedLink ? 'Link copied' : 'Copy link'}</span>
                 </button>
               </div>
-            </motion.div>
+            </div>
           </div>
-        )}
-      </AnimatePresence>
-
+        </div>
+      )}
     </div>
   );
 };
