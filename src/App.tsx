@@ -106,6 +106,7 @@ import { FloatingContactBar } from './components/FloatingContactBar';
 import SunshineLogo from './components/SunshineLogo';
 import { useAuth } from './auth/useAuth';
 import { Login } from './pages/Login';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { ForcePasswordChange } from './components/ForcePasswordChange';
 import { UserProfileSecurityModal } from './components/UserProfileSecurityModal';
 import { MailSimulatorWidget } from './components/MailSimulatorWidget';
@@ -328,11 +329,12 @@ export default function App() {
   }, [theme]);
 
   // Authentication & View states
-  const { currentUser, login, logout } = useAuth();
+  const { currentUser, login, logout, isPasswordRecovery } = useAuth();
   const [showUserProfileModal, setShowUserProfileModal] = useState(false);
 
-  // Redirect if logged in and trying to access auth pages
+  // Redirect if logged in and trying to access auth pages (never interrupt recovery flow)
   useEffect(() => {
+    if (isPasswordRecovery || currentPath === '/reset-password') return;
     if (currentUser && (currentPath === '/login' || currentPath === '/forgot-password' || currentPath === '/student/login' || currentPath === '/admin/login')) {
       if (currentUser.role === 'STUDENT') {
         navigate('/student/dashboard');
@@ -4175,6 +4177,8 @@ Sunshine Classes`;
           <Route path="/login/admin" element={<Login onBackToWebsite={() => navigate('/')} />} />
           <Route path="/student/login" element={<Login onBackToWebsite={() => navigate('/')} />} />
           <Route path="/admin/login" element={<Login onBackToWebsite={() => navigate('/')} />} />
+          <Route path="/forgot-password" element={<Login initialMode="forgot-password" onBackToWebsite={() => navigate('/')} />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
 
           {/* Authenticated Dashboard Routes */}
           <Route

@@ -37,6 +37,13 @@ if (isStaging && supabaseUrl.includes(PROD_PROJECT_REF)) {
   throw new Error('CRITICAL SECURITY VIOLATION: Server attempted to connect to PRODUCTION in staging mode!');
 }
 
+export const isServerSupabaseConfigured = Boolean(
+  supabaseUrl &&
+  supabaseKey &&
+  !supabaseUrl.includes('placeholder') &&
+  !supabaseKey.includes('placeholder')
+);
+
 export const serverSupabase = createClient(supabaseUrl, supabaseKey);
 
 // In-memory backing cache for fast access & offline resilience, pre-seeded with institute data

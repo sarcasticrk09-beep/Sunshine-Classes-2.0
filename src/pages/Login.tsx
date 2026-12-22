@@ -1,1066 +1,1137 @@
 import React, { useState, useEffect } from 'react';
-import { useAuth } from '../auth/useAuth';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Shield, RefreshCw, AlertCircle, Key, UserCheck, Lock, X, CheckCircle2 } from 'lucide-react';
-import { motion } from 'motion/react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Loader2,
+  MailCheck,
+  X,
+} from 'lucide-react';
+import { useAuth } from '../auth/useAuth';
+import { AuthRequestError } from '../auth/AuthProvider';
 import SunshineLogo from '../components/SunshineLogo';
+import { PasswordStrengthChecklist } from '../components/auth/PasswordStrengthChecklist';
+import {
+  evaluatePassword,
+  normalizePhone,
+  normalizeUsername,
+  suggestUsername,
+  validateEmail,
+  validateLoginIdentifier,
+  validatePassword,
+  validatePhone,
+  validateUsername,
+} from '../utils/authValidation';
 
 interface LoginProps {
   onBackToWebsite?: () => void;
+  initialMode?: 'login' | 'register' | 'forgot-password';
 }
 
-export const Login: React.FC<LoginProps> = ({ onBackToWebsite }) => {
+const RESEND_COOLDOWN_SECONDS = 60;
+
+export const Login: React.FC<LoginProps> = ({ onBackToWebsite, initialMode }) => {
   const {
     login,
     registerStudentUser,
     googleLogin,
     googleLoading,
     currentUser,
+    isPasswordRecovery,
     changePassword,
     requestPasswordReset,
-    resetPasswordWithCode
   } = useAuth();
+
   const location = useLocation();
   const navigate = useNavigate();
 
   const isStudentPortal = location.pathname.includes('/student');
   const isAdminPortal = location.pathname.includes('/admin');
+  const isForgotRoute = location.pathname.includes('/forgot-password');
 
-  const [authMode, setAuthMode] = useState<'login' | 'register' | 'forgot-password'>('login');
+  const [authMode, setAuthMode] = useState<'login' | 'register' | 'forgot-password'>(() => {
+    if (initialMode) return initialMode;
+    if (isForgotRoute) return 'forgot-password';
+    return 'login';
+  });
 
-  const [email, setEmail] = useState<string>('');
-  const [password, setPassword] = useState<string>('');
-  const [rememberMe, setRememberMe] = useState<boolean>(true);
-  const [showPassword, setShowPassword] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
-  const [activationSuccess, setActivationSuccess] = useState<boolean>(false);
-  const [loading, setLoading] = useState<boolean>(false);
-  const [googleLoginStep, setGoogleLoginStep] = useState<string>('');
-
+  // Keep mode synced if route changes directly to /forgot-password
   useEffect(() => {
-    const searchParams = new URLSearchParams(location.search);
-    if (searchParams.get('activated') === 'true') {
-      setActivationSuccess(true);
-      const emailParam = searchParams.get('email');
-      if (emailParam) {
-        setEmail(emailParam);
-      }
+    if (isForgotRoute) {
+      setAuthMode('forgot-password');
+    } else if (initialMode) {
+      setAuthMode(initialMode);
     }
-  }, [location.search]);
+  }, [isForgotRoute, initialMode]);
 
-  // Registration Form State (Phase 1)
+  // Sign-in state
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(true);
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [activationNotice, setActivationNotice] = useState(false);
+  const [lockoutSeconds, setLockoutSeconds] = useState(0);
+
+  // Registration state
   const [regName, setRegName] = useState('');
+  const [regUsername, setRegUsername] = useState('');
+  const [regUsernameTouched, setRegUsernameTouched] = useState(false);
   const [regPhone, setRegPhone] = useState('');
   const [regParentName, setRegParentName] = useState('');
   const [regParentMobile, setRegParentMobile] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
+  const [regConfirmPassword, setRegConfirmPassword] = useState('');
   const [showRegPassword, setShowRegPassword] = useState(false);
   const [regLoading, setRegLoading] = useState(false);
 
-  // States for forced password change (firstLogin === true)
-  const [newPassword, setNewPassword] = useState<string>('');
-  const [confirmPassword, setConfirmPassword] = useState<string>('');
-  const [showNewPassword, setShowNewPassword] = useState<boolean>(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState<boolean>(false);
-  const [passChanging, setPassChanging] = useState<boolean>(false);
-  const [passError, setPassError] = useState<string | null>(null);
-  const [skippedForcePass, setSkippedForcePass] = useState<boolean>(false);
-  const [forcePassSuccess, setForcePassSuccess] = useState<string | null>(null);
-
-  // Forgot Password Workflow States
-  const [forgotStep, setForgotStep] = useState<1 | 2>(1);
-  const [forgotIdentifier, setForgotIdentifier] = useState<string>('');
-  const [forgotCode, setForgotCode] = useState<string>('');
-  const [forgotNewPassword, setForgotNewPassword] = useState<string>('');
-  const [forgotConfirmPassword, setForgotConfirmPassword] = useState<string>('');
-  const [showForgotNewPassword, setShowForgotNewPassword] = useState<boolean>(false);
-  const [showForgotConfirmPassword, setShowForgotConfirmPassword] = useState<boolean>(false);
-  const [forgotLoading, setForgotLoading] = useState<boolean>(false);
+  // Forgot-password state (Supabase Auth email recovery link)
+  const [forgotIdentifier, setForgotIdentifier] = useState('');
+  const [forgotLoading, setForgotLoading] = useState(false);
   const [forgotError, setForgotError] = useState<string | null>(null);
-  const [forgotSuccess, setForgotSuccess] = useState<string | null>(null);
-  const [issuedDemoCode, setIssuedDemoCode] = useState<string | null>(null);
+  const [forgotSentMessage, setForgotSentMessage] = useState<string | null>(null);
+  const [resendCooldown, setResendCooldown] = useState(0);
 
-  const handleForgotSendCode = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (forgotLoading) return;
-    setForgotError(null);
-    setForgotSuccess(null);
-    const cleanId = forgotIdentifier.trim();
-    if (!cleanId) {
-      setForgotError('Please enter your Roll Number, Mobile, or Email.');
-      return;
-    }
-    setForgotLoading(true);
-    try {
-      if (requestPasswordReset) {
-        const res = await requestPasswordReset(cleanId);
-        setForgotStep(2);
-        if (res.code) {
-          setIssuedDemoCode(res.code);
-          setForgotCode(res.code);
-        }
-        setForgotSuccess(res.message || 'Verification code issued successfully.');
-      }
-    } catch (err: any) {
-      setForgotError(err.message || 'Failed to send verification code.');
-    } finally {
-      setForgotLoading(false);
-    }
-  };
+  // Mandatory first-login password change state
+  const [currentTempPassword, setCurrentTempPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [showCurrentTemp, setShowCurrentTemp] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmNewPassword, setShowConfirmNewPassword] = useState(false);
+  const [forceLoading, setForceLoading] = useState(false);
+  const [forceError, setForceError] = useState<string | null>(null);
+  const [forceSuccess, setForceSuccess] = useState<string | null>(null);
 
-  const handleForgotResetPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (forgotLoading) return;
-    setForgotError(null);
-    setForgotSuccess(null);
+  useEffect(() => {
+    const searchParams = new URLSearchParams(location.search);
+    if (searchParams.get('activated') === 'true') {
+      setActivationNotice(true);
+      const emailParam = searchParams.get('email');
+      if (emailParam) setIdentifier(emailParam);
+    }
+  }, [location.search]);
 
-    if (forgotNewPassword.length < 6) {
-      setForgotError('Password must be at least 6 characters long.');
-      return;
-    }
-    const hasLetters = /[a-zA-Z]/.test(forgotNewPassword);
-    const hasNumbers = /[0-9]/.test(forgotNewPassword);
-    if (!hasLetters || !hasNumbers) {
-      setForgotError('Password must contain both letters and numbers.');
-      return;
-    }
-    if (forgotNewPassword !== forgotConfirmPassword) {
-      setForgotError('Passwords do not match.');
-      return;
-    }
+  useEffect(() => {
+    if (lockoutSeconds <= 0) return;
+    const timer = window.setInterval(() => {
+      setLockoutSeconds((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [lockoutSeconds]);
 
-    setForgotLoading(true);
-    try {
-      if (resetPasswordWithCode) {
-        const res = await resetPasswordWithCode(forgotIdentifier, forgotCode, forgotNewPassword);
-        setForgotSuccess(res.message || 'Password reset successfully! Returning to sign in...');
-        setPassword(forgotNewPassword);
-        setEmail(forgotIdentifier);
-        setTimeout(() => {
-          setAuthMode('login');
-          setForgotStep(1);
-          setForgotCode('');
-          setForgotNewPassword('');
-          setForgotConfirmPassword('');
-          setForgotSuccess(null);
-        }, 1200);
-      }
-    } catch (err: any) {
-      setForgotError(err.message || 'Failed to reset password.');
-    } finally {
-      setForgotLoading(false);
-    }
-  };
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldown]);
 
-  // Secure Role-Based Redirection Engine
   const redirectToRoleDashboard = (userRole: string) => {
     const role = (userRole || '').toUpperCase();
-    if (role === 'STUDENT') {
-      navigate('/student/dashboard');
-    } else if (role === 'TEACHER') {
-      navigate('/teacher/dashboard');
-    } else if (role === 'RECEPTIONIST' || role === 'RECEPTION') {
-      navigate('/receptionist/dashboard');
-    } else {
-      // ADMIN, SUPER_ADMIN, ACCOUNTANT, COUNSELLOR
-      navigate('/admin/dashboard');
-    }
+    if (role === 'STUDENT') navigate('/student/dashboard');
+    else if (role === 'TEACHER') navigate('/teacher/dashboard');
+    else if (role === 'RECEPTIONIST' || role === 'RECEPTION') navigate('/receptionist/dashboard');
+    else navigate('/admin/dashboard');
   };
 
   useEffect(() => {
+    if (isPasswordRecovery) return;
     if (currentUser) {
-      const needsPasswordPrompt = !skippedForcePass && (
-        (currentUser as any).firstLogin === true ||
-        currentUser.forcePasswordChange === true ||
-        currentUser.mustChangePassword === true
+      const mustUpdate = Boolean(
+        currentUser.firstLogin ||
+          currentUser.forcePasswordChange ||
+          currentUser.mustChangePassword
       );
-      if (!needsPasswordPrompt) {
+      if (!mustUpdate) {
         redirectToRoleDashboard(currentUser.role);
       }
     }
-  }, [currentUser, skippedForcePass, navigate]);
+  }, [currentUser, isPasswordRecovery]);
+
+  const handleClose = () => {
+    if (onBackToWebsite) onBackToWebsite();
+    else navigate('/');
+  };
+
+  const formatTimer = (totalSeconds: number) => {
+    const mins = Math.floor(totalSeconds / 60);
+    const secs = totalSeconds % 60;
+    return mins > 0 ? `${mins}:${String(secs).padStart(2, '0')}` : `${secs}s`;
+  };
+
+  const handleLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (loading || lockoutSeconds > 0) return;
+    setError(null);
+
+    const parsedId = validateLoginIdentifier(identifier);
+    if (!parsedId.valid) {
+      setError(parsedId.error || 'Enter a valid Roll Number, Email, Mobile, or Username.');
+      return;
+    }
+    if (!password) {
+      setError('Enter your account password.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const result = await login(parsedId.value, password, rememberMe);
+      if (result.mustChangePassword) {
+        setCurrentTempPassword(password);
+        setPassword('');
+        return;
+      }
+      if (result.user?.role) {
+        redirectToRoleDashboard(result.user.role);
+      }
+    } catch (err: any) {
+      if (err instanceof AuthRequestError && err.retryAfterSeconds) {
+        setLockoutSeconds(err.retryAfterSeconds);
+      }
+      setError(err?.message || 'Invalid login ID or password.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (regLoading) return;
     setError(null);
+
+    if (regName.trim().length < 2) {
+      setError('Enter your full name.');
+      return;
+    }
+    const studentPhoneCheck = validatePhone(regPhone);
+    if (!studentPhoneCheck.valid) {
+      setError(`Student mobile: ${studentPhoneCheck.error}`);
+      return;
+    }
+    const parentPhoneCheck = validatePhone(regParentMobile);
+    if (!parentPhoneCheck.valid) {
+      setError(`Parent mobile: ${parentPhoneCheck.error}`);
+      return;
+    }
+    if (regParentName.trim().length < 2) {
+      setError('Enter parent or guardian full name.');
+      return;
+    }
+    const emailCheck = validateEmail(regEmail);
+    if (!emailCheck.valid) {
+      setError('A valid email address is required so you can recover your password if needed.');
+      return;
+    }
+    const resolvedUsername = regUsername.trim() || suggestUsername(regName, regPhone);
+    const usernameCheck = validateUsername(resolvedUsername);
+    if (!usernameCheck.valid) {
+      setError(usernameCheck.error || 'Choose a valid username.');
+      return;
+    }
+    const pwCheck = validatePassword(regPassword);
+    if (!pwCheck.valid) {
+      setError(pwCheck.error || 'Choose a stronger password.');
+      return;
+    }
+    if (regPassword !== regConfirmPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
+
     setRegLoading(true);
     try {
-      if (!registerStudentUser) {
-        throw new Error("Registration system unavailable.");
-      }
       await registerStudentUser({
-        name: regName,
-        phone: regPhone,
-        parentName: regParentName,
-        parentMobile: regParentMobile,
-        email: regEmail,
-        password: regPassword
+        name: regName.trim(),
+        username: usernameCheck.normalized,
+        phone: studentPhoneCheck.normalized,
+        parentName: regParentName.trim(),
+        parentMobile: parentPhoneCheck.normalized,
+        email: emailCheck.normalized,
+        password: regPassword,
       });
       navigate('/student/dashboard');
     } catch (err: any) {
-      setError(err.message || 'Registration failed. Please try again.');
+      setError(err?.message || 'Registration failed. Please check your details and try again.');
     } finally {
       setRegLoading(false);
     }
   };
 
-  const handlePasswordLogin = async (e: React.FormEvent) => {
+  const handleForgotSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (loading) return;
-    setError(null);
-    setLoading(true);
-    try {
-      await login(email.trim(), password, rememberMe);
-      const activeSession = JSON.parse(sessionStorage.getItem('sunshine_active_session') || localStorage.getItem('sunshine_active_session') || '{}');
-      const activeRole = activeSession?.user?.role || currentUser?.role;
-      if (activeRole) {
-        redirectToRoleDashboard(activeRole);
-      }
-    } catch (err: any) {
-      setError(err.message || 'Authentication failed. Please verify credentials.');
-    } finally {
-      setLoading(false);
-    }
-  };
+    if (forgotLoading || resendCooldown > 0) return;
+    setForgotError(null);
 
-  const handleQuickLogin = async (username: string, pass: string) => {
-    if (loading) return;
-    setError(null);
-    setLoading(true);
-    setEmail(username);
-    setPassword(pass);
+    const parsedId = validateLoginIdentifier(forgotIdentifier);
+    if (!parsedId.valid) {
+      setForgotError(parsedId.error || 'Enter your Roll Number, Email, Mobile, or Username.');
+      return;
+    }
+
+    setForgotLoading(true);
     try {
-      await login(username, pass, rememberMe);
+      const res = await requestPasswordReset(parsedId.value);
+      setForgotSentMessage(res.message);
+      setResendCooldown(RESEND_COOLDOWN_SECONDS);
     } catch (err: any) {
-      setError(err.message || 'Authentication failed. Please verify credentials.');
+      setForgotError(err?.message || 'Unable to send a recovery link right now.');
     } finally {
-      setLoading(false);
+      setForgotLoading(false);
     }
   };
 
   const handleGoogleLogin = async () => {
+    if (loading || googleLoading) return;
     setError(null);
     setLoading(true);
-    setGoogleLoginStep('Google Sign-In Initiated');
-    console.log('[Google Sign-In] Google Sign-In Initiated');
     try {
-      setGoogleLoginStep('Contacting Google authentication server...');
-      console.log('[Google Sign-In] Contacting Supabase Auth');
-      
-      const success = await googleLogin();
-      
-      if (success) {
-        setGoogleLoginStep('User session verified successfully.');
-        console.log('[Google Sign-In] Supabase session verified');
-        setTimeout(() => {
-          setGoogleLoginStep('User profile checked. Access granted.');
-          console.log('[Google Sign-In] User profile checked');
-        }, 500);
-      } else {
-        setGoogleLoginStep('');
-      }
+      await googleLogin();
     } catch (err: any) {
-      console.error("[Google Sign-In] Google login failed:", err);
-      setError(err.message || 'Google Sign-In failed.');
-      setGoogleLoginStep('');
+      setError(err?.message || 'Google Sign-In failed.');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleForceChangePassword = async (e: React.FormEvent) => {
+  const handleForceChangeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setPassError(null);
-    if (newPassword.length < 6) {
-      setPassError('Password must be at least 6 characters long.');
+    if (forceLoading) return;
+    setForceError(null);
+    setForceSuccess(null);
+
+    if (!currentTempPassword) {
+      setForceError('Enter your current temporary password.');
       return;
     }
-    const hasLetters = /[a-zA-Z]/.test(newPassword);
-    const hasNumbers = /[0-9]/.test(newPassword);
-    if (!hasLetters || !hasNumbers) {
-      setPassError('Password must contain both letters and numbers.');
+    const pwCheck = validatePassword(newPassword);
+    if (!pwCheck.valid) {
+      setForceError(pwCheck.error || 'Password does not meet security requirements.');
       return;
     }
-    if (newPassword !== confirmPassword) {
-      setPassError('New passwords do not match.');
+    if (newPassword !== confirmNewPassword) {
+      setForceError('New passwords do not match.');
       return;
     }
-    setPassChanging(true);
+
+    setForceLoading(true);
     try {
-      await changePassword(password || 'sunshine123', newPassword);
-      setForcePassSuccess('Password updated successfully! Redirecting...');
-      setTimeout(() => {
-        setSkippedForcePass(true);
-        if (currentUser) {
-          redirectToRoleDashboard(currentUser.role);
-        }
-      }, 700);
+      await changePassword(currentTempPassword, newPassword);
+      setForceSuccess('Password updated. Opening your dashboard...');
+      window.setTimeout(() => {
+        if (currentUser) redirectToRoleDashboard(currentUser.role);
+      }, 800);
     } catch (err: any) {
-      setPassError(err.message || 'Failed to update passcode.');
+      setForceError(err?.message || 'Could not update your password.');
     } finally {
-      setPassChanging(false);
+      setForceLoading(false);
     }
   };
 
-  // If user is authenticated with initial password, prompt to update password (with skip option)
-  const isPromptPasswordChange = !!(
-    currentUser &&
-    !skippedForcePass &&
-    ((currentUser as any).firstLogin === true ||
-      currentUser.forcePasswordChange === true ||
-      currentUser.mustChangePassword === true)
+  const regUsernamePreview = regUsernameTouched
+    ? normalizeUsername(regUsername)
+    : suggestUsername(regName, regPhone);
+  const regUsernameValidation = regUsername.trim() ? validateUsername(regUsername) : null;
+  const regPasswordEval = evaluatePassword(regPassword);
+  const forcePasswordEval = evaluatePassword(newPassword);
+
+  const isMandatoryPasswordChange = Boolean(
+    !isPasswordRecovery &&
+      currentUser &&
+      (currentUser.firstLogin ||
+        currentUser.forcePasswordChange ||
+        currentUser.mustChangePassword)
   );
 
-  if (isPromptPasswordChange) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4 font-sans selection:bg-amber-100">
-        <div className="w-full max-w-md bg-white rounded-3xl border border-slate-100 shadow-xl p-8 relative overflow-hidden">
-          <div className="absolute top-0 inset-x-0 h-2 bg-gradient-to-r from-amber-500 to-brand-orange"></div>
-          
-          {/* Close / Return to Home Button */}
-          <button
-            id="btn-close-force-pass"
-            type="button"
-            onClick={() => {
-              if (onBackToWebsite) {
-                onBackToWebsite();
-              } else {
-                navigate('/');
-              }
-            }}
-            className="absolute top-4 right-4 z-20 h-8 w-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900 flex items-center justify-center transition-all cursor-pointer shadow-xs border border-slate-200/80"
-            title="Return to Home Page"
-            aria-label="Close and return to home page"
-          >
-            <X size={18} />
-          </button>
+  const inputClass =
+    'w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-brand-blue focus:ring-2 focus:ring-brand-blue/20 transition-colors disabled:opacity-60 disabled:cursor-not-allowed';
 
-          <div className="text-center mb-8">
-            <div className="flex justify-center mb-4">
-              <Key className="h-12 w-12 text-amber-500 animate-bounce" />
-            </div>
-            <h2 className="text-2xl font-extrabold text-slate-800 tracking-tight">Configure Secure Passcode</h2>
-            <p className="text-xs text-slate-500 font-semibold mt-1.5 leading-relaxed">
-              To protect academic records and your personal account, please configure a secure personal passcode.
+  const headingText = isMandatoryPasswordChange
+    ? 'Set your new password'
+    : authMode === 'forgot-password'
+    ? 'Reset your password'
+    : authMode === 'register'
+    ? 'Create a student account'
+    : isAdminPortal
+    ? 'Staff sign in'
+    : isStudentPortal
+    ? 'Student sign in'
+    : 'Sign in to Sunshine ERP';
+
+  const subtitleText = isMandatoryPasswordChange
+    ? 'Your account requires a personal password before you continue.'
+    : authMode === 'forgot-password'
+    ? 'We will email a one-time recovery link to the address linked to your account.'
+    : authMode === 'register'
+    ? 'Choose a clean username and a strong password to access your portal.'
+    : isAdminPortal
+    ? 'For teachers, receptionists, and campus administrators.'
+    : 'Use your Roll Number, Email, 10-digit Mobile, or Username.';
+
+  return (
+    <div
+      id="auth-page-shell"
+      className="min-h-screen w-full bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex items-center justify-center px-4 py-8 sm:px-6 font-sans"
+    >
+      <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 items-stretch bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+        {/* Institutional Left Panel (Desktop) */}
+        <aside className="hidden lg:flex lg:col-span-5 flex-col justify-between bg-slate-900 text-slate-100 p-10 border-r border-slate-800">
+          <div>
+            <button
+              id="btn-brand-home"
+              type="button"
+              onClick={handleClose}
+              className="text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded-md cursor-pointer"
+            >
+              <SunshineLogo size={40} showText={true} />
+            </button>
+
+            <h1 className="font-display text-2xl font-semibold tracking-tight text-white mt-10 leading-snug text-balance">
+              Academic records, fees, attendance, and study resources in one place.
+            </h1>
+            <p className="text-sm text-slate-400 mt-4 leading-relaxed max-w-sm">
+              Sunshine Classes, Pihani (Hardoi) · Classes 1–10 CBSE &amp; UP Board.
             </p>
           </div>
 
-          {forcePassSuccess && (
-            <div className="mb-5 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-100 flex items-start gap-2.5 text-xs text-emerald-700 font-semibold leading-relaxed">
-              <CheckCircle2 size={16} className="shrink-0 mt-0.5 text-emerald-600" />
-              <span>{forcePassSuccess}</span>
-            </div>
-          )}
-
-          {passError && (
-            <div className="mb-5 p-3.5 rounded-2xl bg-rose-50 border border-rose-100 flex items-start gap-2.5 text-xs text-rose-600 font-semibold leading-relaxed">
-              <AlertCircle size={16} className="shrink-0 mt-0.5" />
-              <span>{passError}</span>
-            </div>
-          )}
-
-          <form onSubmit={handleForceChangePassword} className="space-y-4">
+          <div className="pt-8 border-t border-slate-800 space-y-4 text-xs text-slate-300 leading-relaxed">
             <div>
-              <label className="mb-1 block text-xs font-bold text-slate-700">New Password</label>
-              <div className="relative">
-                <input
-                  id="force-new-password"
-                  type={showNewPassword ? "text" : "password"}
-                  required
-                  placeholder="At least 6 chars with letters and numbers"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-3.5 pr-10 py-2.5 text-xs text-slate-800 outline-none focus:border-brand-blue focus:bg-white transition-all font-semibold"
-                />
-                <button
-                  type="button"
-                  id="btn-toggle-force-new-pass"
-                  onClick={() => setShowNewPassword(!showNewPassword)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors p-1"
-                  title={showNewPassword ? "Hide password" : "Show password"}
-                >
-                  {showNewPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
-              </div>
+              <p className="font-semibold text-white">Flexible sign-in</p>
+              <p className="text-slate-400 mt-0.5">
+                Students can sign in with Roll Number, registered Email, 10-digit Mobile, or Username.
+              </p>
             </div>
-
             <div>
-              <label className="mb-1 block text-xs font-bold text-slate-700">Confirm New Password</label>
-              <div className="relative">
-                <input
-                  id="force-confirm-password"
-                  type={showConfirmPassword ? "text" : "password"}
-                  required
-                  placeholder="Re-enter new password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-3.5 pr-10 py-2.5 text-xs text-slate-800 outline-none focus:border-brand-blue focus:bg-white transition-all font-semibold"
-                />
-                <button
-                  type="button"
-                  id="btn-toggle-force-confirm-pass"
-                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors p-1"
-                  title={showConfirmPassword ? "Hide password" : "Show password"}
-                >
-                  {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
-              </div>
+              <p className="font-semibold text-white">Email recovery links</p>
+              <p className="text-slate-400 mt-0.5">
+                Password resets are delivered directly to your verified email address—never displayed on screen.
+              </p>
             </div>
-
-            <button
-              id="btn-force-submit"
-              type="submit"
-              disabled={passChanging}
-              className="w-full rounded-xl bg-amber-500 hover:bg-amber-600 text-white py-2.5 text-xs font-bold shadow-md transition-all cursor-pointer flex items-center justify-center gap-2"
-            >
-              {passChanging ? (
-                <>
-                  <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                  <span>Updating Passcode...</span>
-                </>
-              ) : (
-                <span>Update Password & Continue</span>
-              )}
-            </button>
-
-            <button
-              id="btn-skip-force-password"
-              type="button"
-              disabled={passChanging}
-              onClick={() => {
-                setSkippedForcePass(true);
-                if (currentUser) {
-                  redirectToRoleDashboard(currentUser.role);
-                }
-              }}
-              className="w-full rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 py-2.5 text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 border border-slate-200/80"
-            >
-              Skip for Now & Continue to Portal
-            </button>
-          </form>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4 font-sans selection:bg-amber-100">
-      <div className="w-full max-w-md bg-white rounded-3xl border border-slate-100 shadow-xl p-8 relative overflow-hidden">
-        <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-amber-400 to-brand-orange"></div>
-        
-        {/* Close / Return to Home Button */}
-        <button
-          id="btn-close-login"
-          type="button"
-          onClick={() => {
-            if (onBackToWebsite) {
-              onBackToWebsite();
-            } else {
-              navigate('/');
-            }
-          }}
-          className="absolute top-4 right-4 z-20 h-8 w-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900 flex items-center justify-center transition-all cursor-pointer shadow-xs border border-slate-200/80"
-          title="Return to Home Page"
-          aria-label="Close and return to home page"
-        >
-          <X size={18} />
-        </button>
-
-        {/* Header */}
-        <div className="flex flex-col items-center text-center mb-6">
-          <SunshineLogo size={42} showText={true} />
-          <h2 className="text-2xl font-extrabold text-slate-800 tracking-tight mt-3">
-            {authMode === 'forgot-password'
-              ? 'Password Recovery'
-              : authMode === 'register' 
-              ? 'Create Student Account' 
-              : isStudentPortal 
-              ? 'Student Portal' 
-              : isAdminPortal 
-              ? 'Administration Portal' 
-              : 'Sunshine ERP Portal'}
-          </h2>
-          <p className="text-xs text-slate-400 font-extrabold uppercase tracking-widest mt-0.5">
-            {authMode === 'forgot-password'
-              ? 'Self-Service Credential Reset'
-              : authMode === 'register' 
-              ? 'Register in under 1 minute' 
-              : isStudentPortal 
-              ? 'Student & Parent Access Terminal' 
-              : isAdminPortal 
-              ? 'Internal Staff Access Terminal' 
-              : 'Secure ERP Access'}
-          </p>
-        </div>
-
-        {/* Mode Switcher Tabs */}
-        {!isAdminPortal && authMode !== 'forgot-password' && (
-          <div className="flex p-1 bg-slate-100 rounded-2xl mb-6">
-            <button
-              id="tab-mode-login"
-              type="button"
-              onClick={() => { setAuthMode('login'); setError(null); }}
-              className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all cursor-pointer ${
-                authMode === 'login' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              Sign In
-            </button>
-            <button
-              id="tab-mode-register"
-              type="button"
-              onClick={() => { setAuthMode('register'); setError(null); }}
-              className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all cursor-pointer ${
-                authMode === 'register' ? 'bg-brand-blue text-white shadow-xs' : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              New Student Register
-            </button>
-          </div>
-        )}
-
-        {authMode === 'forgot-password' && (
-          <div className="flex items-center justify-between p-2 bg-slate-50 border border-slate-100 rounded-2xl mb-6">
-            <span className="text-xs font-bold text-slate-700 pl-2">Need to sign in instead?</span>
-            <button
-              id="tab-return-login"
-              type="button"
-              onClick={() => { setAuthMode('login'); setError(null); setForgotError(null); }}
-              className="py-1 px-3 text-xs font-bold rounded-xl bg-white text-brand-blue border border-slate-200 hover:bg-slate-50 shadow-2xs transition-all cursor-pointer"
-            >
-              ← Back to Sign In
-            </button>
-          </div>
-        )}
-
-        {activationSuccess && (
-          <div id="login-activation-success-alert" className="mb-5 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-start justify-between gap-2.5 text-xs text-emerald-800 font-semibold leading-relaxed animate-in fade-in slide-in-from-top-1 duration-200">
-            <div className="flex items-start gap-2.5">
-              <UserCheck size={16} className="shrink-0 mt-0.5 text-emerald-600" />
-              <span>🎉 Account activated successfully! Your email verification is complete. You can now log in below.</span>
-            </div>
-            <button
-              id="btn-dismiss-activation-success"
-              type="button"
-              onClick={() => setActivationSuccess(false)}
-              className="text-emerald-500 hover:text-emerald-700 p-0.5 rounded-lg transition-colors cursor-pointer font-bold"
-              title="Dismiss message"
-            >
-              ×
-            </button>
-          </div>
-        )}
-
-        {error && (
-          <div id="login-error-alert" className="mb-5 p-3.5 rounded-2xl bg-rose-50 border border-rose-100 flex flex-col gap-2.5 text-xs text-rose-600 font-semibold leading-relaxed animate-in fade-in slide-in-from-top-1 duration-200">
-            <div className="flex items-start justify-between gap-2.5">
-              <div className="flex items-start gap-2.5">
-                <AlertCircle size={16} className="shrink-0 mt-0.5" />
-                <span>{error}</span>
-              </div>
-              <button
-                id="btn-dismiss-login-error"
-                type="button"
-                onClick={() => setError(null)}
-                className="text-rose-400 hover:text-rose-600 p-0.5 rounded-lg transition-colors cursor-pointer shrink-0"
-                title="Dismiss message"
-              >
-                ×
-              </button>
+            <div>
+              <p className="font-semibold text-white">Need help accessing your account?</p>
+              <p className="text-slate-400 mt-0.5 tabular-nums">
+                Visit the front desk or call +91 8707738284 if your email is not yet linked.
+              </p>
             </div>
           </div>
-        )}
+        </aside>
 
-        {authMode === 'register' ? (
-          /* PHASE 1 REGISTRATION FORM */
-          <form onSubmit={handleRegisterSubmit} className="space-y-3.5">
-            <div>
-              <label className="mb-1 block text-xs font-bold text-slate-700">Full Name *</label>
-              <input
-                id="reg-full-name"
-                type="text"
-                required
-                disabled={regLoading}
-                placeholder="e.g. Rahul Verma"
-                value={regName}
-                onChange={(e) => setRegName(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-800 outline-none focus:border-brand-blue focus:bg-white focus:ring-2 focus:ring-brand-blue/10 transition-all font-semibold"
-              />
+        {/* Form Column */}
+        <main className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-center relative">
+          <button
+            id="btn-close-login"
+            type="button"
+            onClick={handleClose}
+            aria-label="Close and return to website"
+            className="absolute top-5 right-5 h-9 w-9 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+
+          <div className="w-full max-w-md mx-auto">
+            {/* Mobile Brand Lockup */}
+            <div className="lg:hidden mb-6">
+              <SunshineLogo size={36} showText={true} />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1 block text-xs font-bold text-slate-700">Student Mobile *</label>
-                <input
-                  id="reg-phone"
-                  type="tel"
-                  required
-                  maxLength={10}
-                  disabled={regLoading}
-                  placeholder="10-digit number"
-                  value={regPhone}
-                  onChange={(e) => setRegPhone(e.target.value.replace(/\D/g, ''))}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-800 outline-none focus:border-brand-blue focus:bg-white transition-all font-semibold"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-bold text-slate-700">Parent Mobile *</label>
-                <input
-                  id="reg-parent-mobile"
-                  type="tel"
-                  required
-                  maxLength={10}
-                  disabled={regLoading}
-                  placeholder="10-digit number"
-                  value={regParentMobile}
-                  onChange={(e) => setRegParentMobile(e.target.value.replace(/\D/g, ''))}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-800 outline-none focus:border-brand-blue focus:bg-white transition-all font-semibold"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-bold text-slate-700">Parent / Guardian Name *</label>
-              <input
-                id="reg-parent-name"
-                type="text"
-                required
-                disabled={regLoading}
-                placeholder="e.g. Ramesh Chandra Verma"
-                value={regParentName}
-                onChange={(e) => setRegParentName(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-800 outline-none focus:border-brand-blue focus:bg-white transition-all font-semibold"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-bold text-slate-700">Email Address (Optional)</label>
-              <input
-                id="reg-email"
-                type="email"
-                disabled={regLoading}
-                placeholder="student@example.com"
-                value={regEmail}
-                onChange={(e) => setRegEmail(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-800 outline-none focus:border-brand-blue focus:bg-white transition-all font-semibold"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-bold text-slate-700">Password *</label>
-              <div className="relative">
-                <input
-                  id="reg-password"
-                  type={showRegPassword ? "text" : "password"}
-                  required
-                  minLength={6}
-                  disabled={regLoading}
-                  placeholder="Create strong password (min 6 chars)"
-                  value={regPassword}
-                  onChange={(e) => setRegPassword(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-3.5 pr-10 py-2.5 text-xs text-slate-800 outline-none focus:border-brand-blue focus:bg-white transition-all font-semibold"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowRegPassword(!showRegPassword)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors p-1"
-                >
-                  {showRegPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
-              </div>
-            </div>
-
-            <button
-              id="btn-submit-registration"
-              type="submit"
-              disabled={regLoading}
-              className="w-full rounded-xl bg-brand-blue hover:bg-brand-blue-hover text-white py-3 text-xs font-extrabold shadow-md transition-all cursor-pointer flex items-center justify-center gap-2 mt-2"
-            >
-              {regLoading ? (
-                <>
-                  <RefreshCw className="h-4 w-4 animate-spin text-white" />
-                  <span>Creating Account...</span>
-                </>
-              ) : (
-                <span>Create Account & Continue →</span>
-              )}
-            </button>
-          </form>
-        ) : authMode === 'forgot-password' ? (
-          /* FORGOT PASSWORD WORKFLOW */
-          <div className="space-y-4">
-            <div className="text-center mb-1">
-              <h3 className="text-base font-extrabold text-slate-800 tracking-tight">
-                {forgotStep === 1 ? 'Find Your Account' : 'Set New Password'}
-              </h3>
-              <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                {forgotStep === 1 
-                  ? 'Enter your registered Roll Number, Mobile, or Email to receive a 6-digit recovery code.' 
-                  : `Enter the 6-digit verification code sent for ${forgotIdentifier}`}
+            <div className="mb-6">
+              <h2 className="font-display text-2xl font-semibold tracking-tight text-slate-900 dark:text-white text-balance">
+                {headingText}
+              </h2>
+              <p className="text-sm text-slate-600 dark:text-slate-400 mt-1.5 leading-relaxed">
+                {subtitleText}
               </p>
             </div>
 
-            {forgotSuccess && (
-              <div id="forgot-success-alert" className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-100 flex items-start gap-2.5 text-xs text-emerald-800 font-semibold leading-relaxed animate-in fade-in duration-200">
-                <CheckCircle2 size={16} className="shrink-0 mt-0.5 text-emerald-600" />
-                <span>{forgotSuccess}</span>
+            {/* Segmented Mode Switcher */}
+            {!isMandatoryPasswordChange && !isAdminPortal && authMode !== 'forgot-password' && (
+              <div
+                role="tablist"
+                aria-label="Authentication mode"
+                className="grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg mb-6"
+              >
+                <button
+                  id="tab-mode-login"
+                  type="button"
+                  role="tab"
+                  aria-selected={authMode === 'login'}
+                  onClick={() => {
+                    setAuthMode('login');
+                    setError(null);
+                  }}
+                  className={`py-2 px-3 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                    authMode === 'login'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  Sign in
+                </button>
+                <button
+                  id="tab-mode-register"
+                  type="button"
+                  role="tab"
+                  aria-selected={authMode === 'register'}
+                  onClick={() => {
+                    setAuthMode('register');
+                    setError(null);
+                  }}
+                  className={`py-2 px-3 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                    authMode === 'register'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  Create account
+                </button>
               </div>
             )}
 
-            {forgotError && (
-              <div id="forgot-error-alert" className="p-3.5 rounded-2xl bg-rose-50 border border-rose-100 flex items-start gap-2.5 text-xs text-rose-600 font-semibold leading-relaxed animate-in fade-in duration-200">
-                <AlertCircle size={16} className="shrink-0 mt-0.5" />
-                <span>{forgotError}</span>
+            {/* Back link on Forgot Password */}
+            {!isMandatoryPasswordChange && authMode === 'forgot-password' && (
+              <button
+                id="tab-return-login"
+                type="button"
+                onClick={() => {
+                  setAuthMode('login');
+                  setForgotError(null);
+                  setForgotSentMessage(null);
+                  if (isForgotRoute) navigate('/login');
+                }}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-brand-blue dark:hover:text-amber-400 mb-6 cursor-pointer whitespace-nowrap"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Back to sign in
+              </button>
+            )}
+
+            {/* Activation Success Banner */}
+            {activationNotice && !isMandatoryPasswordChange && authMode === 'login' && (
+              <div
+                id="login-activation-success-alert"
+                className="mb-5 p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 flex items-start justify-between gap-2 text-xs text-emerald-800 dark:text-emerald-300"
+              >
+                <div className="flex items-start gap-2">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+                  <span>Your email has been verified. You can sign in below.</span>
+                </div>
+                <button
+                  id="btn-dismiss-activation-success"
+                  type="button"
+                  onClick={() => setActivationNotice(false)}
+                  className="text-emerald-700 dark:text-emerald-300 hover:opacity-75 cursor-pointer"
+                  aria-label="Dismiss notice"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
               </div>
             )}
 
-            {forgotStep === 1 ? (
-              <form onSubmit={handleForgotSendCode} className="space-y-3.5">
-                <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-700">Roll No, Mobile, or Email</label>
-                  <input
-                    id="forgot-identifier-input"
-                    type="text"
-                    required
-                    disabled={forgotLoading}
-                    placeholder="e.g. SC-101, 9876543210, or student@example.com"
-                    value={forgotIdentifier}
-                    onChange={(e) => setForgotIdentifier(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-800 outline-none focus:border-brand-blue focus:bg-white focus:ring-2 focus:ring-brand-blue/10 transition-all font-semibold"
-                  />
-                </div>
+            {/* Shared Error Alert */}
+            {error && !isMandatoryPasswordChange && authMode !== 'forgot-password' && (
+              <div
+                id="login-error-alert"
+                role="alert"
+                className="mb-5 p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 flex items-start gap-2 text-xs text-rose-700 dark:text-rose-300 leading-relaxed"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                <span className="flex-1">{error}</span>
+                {lockoutSeconds > 0 && (
+                  <span className="font-mono tabular-nums font-semibold shrink-0">
+                    {formatTimer(lockoutSeconds)}
+                  </span>
+                )}
+              </div>
+            )}
 
-                <div className="flex gap-2.5 pt-1">
-                  <button
-                    id="btn-back-to-login"
-                    type="button"
-                    disabled={forgotLoading}
-                    onClick={() => {
-                      setAuthMode('login');
-                      setForgotError(null);
-                      setForgotSuccess(null);
-                    }}
-                    className="flex-1 rounded-xl border border-slate-200 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50 transition-all cursor-pointer"
+            {/* VIEW 1: MANDATORY FIRST-LOGIN PASSWORD CHANGE */}
+            {isMandatoryPasswordChange ? (
+              <form id="form-force-password-change" onSubmit={handleForceChangeSubmit} className="space-y-4">
+                {forceSuccess && (
+                  <div
+                    id="force-pass-success-alert"
+                    className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 flex items-start gap-2 text-xs text-emerald-800 dark:text-emerald-300"
                   >
-                    Cancel
-                  </button>
-                  <button
-                    id="btn-send-reset-code"
-                    type="submit"
-                    disabled={forgotLoading}
-                    className="flex-1 rounded-xl bg-brand-blue hover:bg-brand-blue-hover text-white py-2.5 text-xs font-bold shadow-md transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                    <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+                    <span>{forceSuccess}</span>
+                  </div>
+                )}
+
+                {forceError && (
+                  <div
+                    id="force-pass-error-alert"
+                    role="alert"
+                    className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 flex items-start gap-2 text-xs text-rose-700 dark:text-rose-300"
                   >
-                    {forgotLoading ? (
-                      <>
-                        <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                        <span>Sending Code...</span>
-                      </>
-                    ) : (
-                      <span>Send Recovery Code</span>
-                    )}
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <form onSubmit={handleForgotResetPassword} className="space-y-3.5">
-                {issuedDemoCode && (
-                  <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200/60 text-[11px] text-amber-900 font-medium flex items-center justify-between">
-                    <span>Active Code: <strong className="font-mono text-xs font-bold tracking-wider">{issuedDemoCode}</strong></span>
-                    <button
-                      type="button"
-                      id="btn-copy-reset-code"
-                      onClick={() => setForgotCode(issuedDemoCode)}
-                      className="text-[10px] text-amber-800 hover:text-amber-950 underline font-bold cursor-pointer"
-                    >
-                      Fill Code
-                    </button>
+                    <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                    <span>{forceError}</span>
                   </div>
                 )}
 
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-700">6-Digit Verification Code</label>
-                  <input
-                    id="forgot-code-input"
-                    type="text"
-                    required
-                    maxLength={6}
-                    disabled={forgotLoading}
-                    placeholder="Enter 6-digit code"
-                    value={forgotCode}
-                    onChange={(e) => setForgotCode(e.target.value.replace(/\D/g, ''))}
-                    className="w-full text-center tracking-widest font-mono text-base rounded-xl border border-slate-200 bg-slate-50 py-2 text-slate-800 outline-none focus:border-brand-blue focus:bg-white transition-all font-bold"
+                  <label htmlFor="force-current-password" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                    Current temporary password
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="force-current-password"
+                      type={showCurrentTemp ? 'text' : 'password'}
+                      autoComplete="current-password"
+                      required
+                      disabled={forceLoading}
+                      value={currentTempPassword}
+                      onChange={(e) => setCurrentTempPassword(e.target.value)}
+                      placeholder="Enter current password"
+                      className={`${inputClass} pr-10`}
+                    />
+                    <button
+                      id="btn-toggle-force-current-pass"
+                      type="button"
+                      onClick={() => setShowCurrentTemp((v) => !v)}
+                      aria-label={showCurrentTemp ? 'Hide password' : 'Show password'}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                    >
+                      {showCurrentTemp ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="force-new-password" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                    New password
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="force-new-password"
+                      type={showNewPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      required
+                      disabled={forceLoading}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="Create a strong password"
+                      className={`${inputClass} pr-10`}
+                    />
+                    <button
+                      id="btn-toggle-force-new-pass"
+                      type="button"
+                      onClick={() => setShowNewPassword((v) => !v)}
+                      aria-label={showNewPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                    >
+                      {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                  <PasswordStrengthChecklist
+                    password={newPassword}
+                    confirmPassword={confirmNewPassword}
+                    idPrefix="force-pw"
                   />
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-700">New Password</label>
+                  <label htmlFor="force-confirm-password" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                    Confirm new password
+                  </label>
                   <div className="relative">
                     <input
-                      id="forgot-new-password"
-                      type={showForgotNewPassword ? "text" : "password"}
+                      id="force-confirm-password"
+                      type={showConfirmNewPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
                       required
-                      minLength={6}
-                      disabled={forgotLoading}
-                      placeholder="Min 6 chars with letters & numbers"
-                      value={forgotNewPassword}
-                      onChange={(e) => setForgotNewPassword(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-3.5 pr-10 py-2.5 text-xs text-slate-800 outline-none focus:border-brand-blue focus:bg-white transition-all font-semibold"
+                      disabled={forceLoading}
+                      value={confirmNewPassword}
+                      onChange={(e) => setConfirmNewPassword(e.target.value)}
+                      placeholder="Re-enter your new password"
+                      className={`${inputClass} pr-10`}
                     />
                     <button
+                      id="btn-toggle-force-confirm-pass"
                       type="button"
-                      id="btn-toggle-forgot-new-pass"
-                      onClick={() => setShowForgotNewPassword(!showForgotNewPassword)}
-                      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors p-1"
+                      onClick={() => setShowConfirmNewPassword((v) => !v)}
+                      aria-label={showConfirmNewPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
                     >
-                      {showForgotNewPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                      {showConfirmNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
+                  </div>
+                </div>
+
+                <button
+                  id="btn-force-submit"
+                  type="submit"
+                  disabled={forceLoading || !forcePasswordEval.isValid || newPassword !== confirmNewPassword}
+                  className="w-full py-2.5 px-4 rounded-lg bg-brand-blue hover:bg-brand-blue-hover text-white text-sm font-medium transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+                >
+                  {forceLoading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span>Updating password...</span>
+                    </>
+                  ) : (
+                    <span>Save password and continue</span>
+                  )}
+                </button>
+              </form>
+            ) : authMode === 'forgot-password' ? (
+              /* VIEW 2: SUPABASE AUTH EMAIL RECOVERY LINK */
+              <div className="space-y-5">
+                {forgotError && (
+                  <div
+                    id="forgot-error-alert"
+                    role="alert"
+                    className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 flex items-start gap-2 text-xs text-rose-700 dark:text-rose-300 leading-relaxed"
+                  >
+                    <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                    <span>{forgotError}</span>
+                  </div>
+                )}
+
+                {forgotSentMessage ? (
+                  <div
+                    id="forgot-sent-panel"
+                    className="p-5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3"
+                  >
+                    <div className="flex items-start gap-3">
+                      <MailCheck className="h-5 w-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                      <div className="space-y-1.5 text-sm">
+                        <p className="font-semibold text-slate-900 dark:text-white">
+                          Check your email inbox
+                        </p>
+                        <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+                          {forgotSentMessage}
+                        </p>
+                        <p className="text-xs text-slate-500 dark:text-slate-500 pt-1 leading-relaxed">
+                          Open the link in that email to choose a new password. Also check your Spam or Promotions folder if it does not arrive within a minute.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+                      <button
+                        id="btn-forgot-resend"
+                        type="button"
+                        disabled={resendCooldown > 0 || forgotLoading}
+                        onClick={handleForgotSubmit}
+                        className="text-xs font-medium text-brand-blue dark:text-amber-400 hover:underline disabled:opacity-50 disabled:no-underline disabled:cursor-not-allowed cursor-pointer tabular-nums"
+                      >
+                        {resendCooldown > 0
+                          ? `Resend link in ${formatTimer(resendCooldown)}`
+                          : 'Send recovery link again'}
+                      </button>
+
+                      <button
+                        id="btn-forgot-try-different"
+                        type="button"
+                        onClick={() => {
+                          setForgotSentMessage(null);
+                          setForgotError(null);
+                        }}
+                        className="text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                      >
+                        Use a different ID
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <form id="form-forgot-password" onSubmit={handleForgotSubmit} className="space-y-4">
+                    <div>
+                      <label htmlFor="forgot-identifier-input" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                        Roll Number, Email, Mobile, or Username
+                      </label>
+                      <input
+                        id="forgot-identifier-input"
+                        type="text"
+                        required
+                        autoComplete="username"
+                        disabled={forgotLoading}
+                        value={forgotIdentifier}
+                        onChange={(e) => setForgotIdentifier(e.target.value)}
+                        placeholder="e.g. SC-101, 9876543210, or name@example.com"
+                        className={inputClass}
+                      />
+                    </div>
+
+                    <button
+                      id="btn-send-reset-link"
+                      type="submit"
+                      disabled={forgotLoading}
+                      className="w-full py-2.5 px-4 rounded-lg bg-brand-blue hover:bg-brand-blue-hover text-white text-sm font-medium transition-colors flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+                    >
+                      {forgotLoading ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>Sending recovery link...</span>
+                        </>
+                      ) : (
+                        <span>Send recovery link</span>
+                      )}
+                    </button>
+
+                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed pt-1">
+                      If your student record does not have an email address linked yet, please visit the Sunshine Classes office to have your password reset securely.
+                    </p>
+                  </form>
+                )}
+              </div>
+            ) : authMode === 'register' ? (
+              /* VIEW 3: STUDENT REGISTRATION */
+              <form id="form-student-register" onSubmit={handleRegisterSubmit} className="space-y-3.5">
+                <div>
+                  <label htmlFor="reg-full-name" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Full name
+                  </label>
+                  <input
+                    id="reg-full-name"
+                    type="text"
+                    required
+                    autoComplete="name"
+                    disabled={regLoading}
+                    value={regName}
+                    onChange={(e) => setRegName(e.target.value)}
+                    placeholder="e.g. Rahul Verma"
+                    className={inputClass}
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="reg-phone" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Student mobile
+                    </label>
+                    <input
+                      id="reg-phone"
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
+                      required
+                      disabled={regLoading}
+                      value={regPhone}
+                      onChange={(e) => setRegPhone(normalizePhone(e.target.value).slice(0, 10))}
+                      placeholder="10-digit number"
+                      className={`${inputClass} tabular-nums`}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="reg-parent-mobile" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Parent mobile
+                    </label>
+                    <input
+                      id="reg-parent-mobile"
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
+                      required
+                      disabled={regLoading}
+                      value={regParentMobile}
+                      onChange={(e) => setRegParentMobile(normalizePhone(e.target.value).slice(0, 10))}
+                      placeholder="10-digit number"
+                      className={`${inputClass} tabular-nums`}
+                    />
                   </div>
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-700">Confirm New Password</label>
+                  <label htmlFor="reg-parent-name" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Parent or guardian name
+                  </label>
+                  <input
+                    id="reg-parent-name"
+                    type="text"
+                    required
+                    disabled={regLoading}
+                    value={regParentName}
+                    onChange={(e) => setRegParentName(e.target.value)}
+                    placeholder="e.g. Ramesh Chandra Verma"
+                    className={inputClass}
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label htmlFor="reg-username" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                        Username
+                      </label>
+                      {regName.trim().length >= 2 && (
+                        <button
+                          id="btn-suggest-username"
+                          type="button"
+                          onClick={() => {
+                            setRegUsername(suggestUsername(regName, regPhone));
+                            setRegUsernameTouched(true);
+                          }}
+                          className="text-xs text-brand-blue dark:text-amber-400 hover:underline cursor-pointer"
+                        >
+                          Suggest
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      id="reg-username"
+                      type="text"
+                      autoComplete="username"
+                      disabled={regLoading}
+                      value={regUsername}
+                      onChange={(e) => {
+                        setRegUsernameTouched(true);
+                        setRegUsername(e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, ''));
+                      }}
+                      placeholder={regUsernamePreview || 'rahul.verma'}
+                      className={`${inputClass} font-mono text-xs`}
+                    />
+                    {regUsernameValidation && !regUsernameValidation.valid ? (
+                      <p className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+                        {regUsernameValidation.error}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                        4–30 chars: a–z, 0–9, dot, _ or -
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label htmlFor="reg-email" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Email address
+                    </label>
+                    <input
+                      id="reg-email"
+                      type="email"
+                      autoComplete="email"
+                      required
+                      disabled={regLoading}
+                      value={regEmail}
+                      onChange={(e) => setRegEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      className={inputClass}
+                    />
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                      Used for password recovery links
+                    </p>
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="reg-password" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Password
+                  </label>
                   <div className="relative">
                     <input
-                      id="forgot-confirm-password"
-                      type={showForgotConfirmPassword ? "text" : "password"}
+                      id="reg-password"
+                      type={showRegPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
                       required
-                      minLength={6}
-                      disabled={forgotLoading}
-                      placeholder="Re-enter new password"
-                      value={forgotConfirmPassword}
-                      onChange={(e) => setForgotConfirmPassword(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-3.5 pr-10 py-2.5 text-xs text-slate-800 outline-none focus:border-brand-blue focus:bg-white transition-all font-semibold"
+                      disabled={regLoading}
+                      value={regPassword}
+                      onChange={(e) => setRegPassword(e.target.value)}
+                      placeholder="Create a strong password"
+                      className={`${inputClass} pr-10`}
                     />
                     <button
+                      id="btn-toggle-reg-pass"
                       type="button"
-                      id="btn-toggle-forgot-confirm-pass"
-                      onClick={() => setShowForgotConfirmPassword(!showForgotConfirmPassword)}
-                      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors p-1"
+                      onClick={() => setShowRegPassword((v) => !v)}
+                      aria-label={showRegPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
                     >
-                      {showForgotConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                      {showRegPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
                   </div>
+                  <PasswordStrengthChecklist
+                    password={regPassword}
+                    confirmPassword={regConfirmPassword}
+                    idPrefix="reg-pw"
+                  />
                 </div>
 
-                <div className="flex gap-2.5 pt-1">
-                  <button
-                    id="btn-forgot-back-step1"
-                    type="button"
-                    disabled={forgotLoading}
-                    onClick={() => {
-                      setForgotStep(1);
-                      setForgotError(null);
-                    }}
-                    className="flex-1 rounded-xl border border-slate-200 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50 transition-all cursor-pointer"
-                  >
-                    Back
-                  </button>
-                  <button
-                    id="btn-submit-reset-password"
-                    type="submit"
-                    disabled={forgotLoading}
-                    className="flex-1 rounded-xl bg-brand-blue hover:bg-brand-blue-hover text-white py-2.5 text-xs font-bold shadow-md transition-all cursor-pointer flex items-center justify-center gap-1.5"
-                  >
-                    {forgotLoading ? (
-                      <>
-                        <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                        <span>Updating...</span>
-                      </>
-                    ) : (
-                      <span>Reset & Log In</span>
-                    )}
-                  </button>
+                <div>
+                  <label htmlFor="reg-confirm-password" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Confirm password
+                  </label>
+                  <input
+                    id="reg-confirm-password"
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    disabled={regLoading}
+                    value={regConfirmPassword}
+                    onChange={(e) => setRegConfirmPassword(e.target.value)}
+                    placeholder="Re-enter your password"
+                    className={inputClass}
+                  />
                 </div>
+
+                <button
+                  id="btn-submit-registration"
+                  type="submit"
+                  disabled={regLoading || !regPasswordEval.isValid || regPassword !== regConfirmPassword}
+                  className="w-full py-2.5 px-4 rounded-lg bg-brand-blue hover:bg-brand-blue-hover text-white text-sm font-medium transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap mt-2"
+                >
+                  {regLoading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span>Creating account...</span>
+                    </>
+                  ) : (
+                    <span>Create account</span>
+                  )}
+                </button>
               </form>
-            )}
-          </div>
-        ) : (
-          /* LOGIN FORM */
-          <>
-        <form onSubmit={handlePasswordLogin} className="space-y-4">
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="block text-xs font-bold text-slate-700">Roll No, Mobile, or Username</label>
-              <span className="text-[10px] text-slate-400 font-medium">Students & Parents</span>
-            </div>
-            <input
-              id="auth-email"
-              type="text"
-              required
-              disabled={loading}
-              placeholder="e.g. SC-101, 9876543210, or student username"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-800 outline-none focus:border-brand-blue focus:bg-white focus:ring-2 focus:ring-brand-blue/10 transition-all font-semibold disabled:opacity-60 disabled:cursor-not-allowed"
-            />
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="block text-xs font-bold text-slate-700">Account Password</label>
-              <button
-                type="button"
-                id="btn-forgot-password"
-                onClick={() => {
-                  setAuthMode('forgot-password');
-                  setForgotIdentifier(email);
-                  setForgotError(null);
-                  setForgotSuccess(null);
-                  setForgotStep(1);
-                }}
-                className="text-[11px] font-bold text-brand-blue hover:text-brand-blue-hover hover:underline transition-colors cursor-pointer"
-              >
-                Forgot Password?
-              </button>
-            </div>
-            <div className="relative">
-              <input
-                id="auth-password"
-                type={showPassword ? "text" : "password"}
-                required
-                disabled={loading}
-                placeholder="Enter your password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-3.5 pr-10 py-2.5 text-xs text-slate-800 outline-none focus:border-brand-blue focus:bg-white focus:ring-2 focus:ring-brand-blue/10 transition-all font-semibold disabled:opacity-60 disabled:cursor-not-allowed"
-              />
-              <button
-                type="button"
-                id="btn-toggle-login-pass"
-                disabled={loading}
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors p-1 disabled:opacity-50 cursor-pointer"
-                title={showPassword ? "Hide password" : "Show password"}
-              >
-                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-              </button>
-            </div>
-          </div>
-
-          {/* Remember Me Checkbox */}
-          <div className="flex items-center py-0.5 select-none">
-            <input
-              id="auth-remember-me"
-              type="checkbox"
-              checked={rememberMe}
-              onChange={(e) => setRememberMe(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-brand-blue focus:ring-brand-blue cursor-pointer accent-brand-blue"
-            />
-            <label
-              htmlFor="auth-remember-me"
-              className="ml-2 text-xs text-slate-600 font-bold cursor-pointer hover:text-slate-800 transition-colors"
-            >
-              Remember Me on this device
-            </label>
-          </div>
-
-          {/* Action buttons */}
-          <div className="flex gap-3 pt-2">
-            {onBackToWebsite && (
-              <button
-                id="btn-back-website"
-                type="button"
-                onClick={() => {
-                  if (onBackToWebsite) {
-                    onBackToWebsite();
-                  } else {
-                    navigate('/');
-                  }
-                }}
-                className="flex-1 rounded-xl border border-slate-200 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50 transition-all cursor-pointer"
-              >
-                Website Home
-              </button>
-            )}
-            <button
-              id="btn-auth-submit"
-              type="submit"
-              disabled={loading}
-              className={`flex-1 rounded-xl text-white py-2.5 text-xs font-bold shadow-md transition-all relative overflow-hidden flex items-center justify-center gap-2 ${
-                loading 
-                  ? 'bg-brand-blue/90 cursor-wait' 
-                  : 'bg-brand-blue hover:bg-brand-blue-hover active:scale-[0.99] cursor-pointer'
-              }`}
-            >
-              {loading ? (
-                <>
-                  <RefreshCw id="icon-login-progress-spinner" className="h-3.5 w-3.5 animate-spin text-white shrink-0" />
-                  <span id="txt-login-progress-label">Loading...</span>
-                  <div id="login-button-progress-bar" className="absolute bottom-0 left-0 right-0 h-1 bg-white/20 overflow-hidden">
-                    <motion.div
-                      id="login-button-progress-fill"
-                      initial={{ x: '-100%' }}
-                      animate={{ x: '100%' }}
-                      transition={{ repeat: Infinity, duration: 1.2, ease: 'easeInOut' }}
-                      className="h-full w-1/2 bg-white rounded-full shadow-xs"
+            ) : (
+              /* VIEW 4: SIGN IN */
+              <div>
+                <form id="form-login" onSubmit={handleLoginSubmit} className="space-y-4">
+                  <div>
+                    <label htmlFor="auth-email" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                      Roll Number, Email, Mobile, or Username
+                    </label>
+                    <input
+                      id="auth-email"
+                      type="text"
+                      autoComplete="username"
+                      required
+                      disabled={loading || lockoutSeconds > 0}
+                      value={identifier}
+                      onChange={(e) => setIdentifier(e.target.value)}
+                      placeholder="e.g. SC-101, 9876543210, or name@example.com"
+                      className={inputClass}
                     />
                   </div>
-                </>
-              ) : (
-                <span>Login</span>
-              )}
-            </button>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label htmlFor="auth-password" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                        Password
+                      </label>
+                      <button
+                        id="btn-forgot-password"
+                        type="button"
+                        onClick={() => {
+                          setAuthMode('forgot-password');
+                          setForgotIdentifier(identifier);
+                          setForgotError(null);
+                          setForgotSentMessage(null);
+                        }}
+                        className="text-xs font-medium text-brand-blue dark:text-amber-400 hover:underline cursor-pointer whitespace-nowrap"
+                      >
+                        Forgot password?
+                      </button>
+                    </div>
+                    <div className="relative">
+                      <input
+                        id="auth-password"
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete="current-password"
+                        required
+                        disabled={loading || lockoutSeconds > 0}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Enter your password"
+                        className={`${inputClass} pr-10`}
+                      />
+                      <button
+                        id="btn-toggle-login-pass"
+                        type="button"
+                        disabled={loading}
+                        onClick={() => setShowPassword((v) => !v)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                      >
+                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-0.5">
+                    <label htmlFor="auth-remember-me" className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 cursor-pointer select-none">
+                      <input
+                        id="auth-remember-me"
+                        type="checkbox"
+                        checked={rememberMe}
+                        onChange={(e) => setRememberMe(e.target.checked)}
+                        className="h-4 w-4 rounded border-slate-300 dark:border-slate-700 accent-brand-blue cursor-pointer"
+                      />
+                      <span>Keep me signed in on this device</span>
+                    </label>
+                  </div>
+
+                  <button
+                    id="btn-auth-submit"
+                    type="submit"
+                    disabled={loading || lockoutSeconds > 0}
+                    className="w-full py-2.5 px-4 rounded-lg bg-brand-blue hover:bg-brand-blue-hover text-white text-sm font-medium transition-colors flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+                  >
+                    {loading ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>Signing in...</span>
+                      </>
+                    ) : lockoutSeconds > 0 ? (
+                      <span className="tabular-nums">Try again in {formatTimer(lockoutSeconds)}</span>
+                    ) : (
+                      <span>Sign in</span>
+                    )}
+                  </button>
+                </form>
+
+                <div className="relative flex items-center my-5">
+                  <div className="flex-1 border-t border-slate-200 dark:border-slate-800" />
+                  <span className="px-3 text-xs text-slate-500 dark:text-slate-400">or</span>
+                  <div className="flex-1 border-t border-slate-200 dark:border-slate-800" />
+                </div>
+
+                <button
+                  id="btn-google-auth"
+                  type="button"
+                  onClick={handleGoogleLogin}
+                  disabled={loading || googleLoading}
+                  className="w-full py-2.5 px-4 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 text-sm font-medium transition-colors flex items-center justify-center gap-2.5 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+                >
+                  {googleLoading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin text-brand-blue" />
+                      <span>Connecting to Google...</span>
+                    </>
+                  ) : (
+                    <>
+                      <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                        <path
+                          fill="#EA4335"
+                          d="M5.266 9.765A7.077 7.077 0 0 1 12 4.909c1.69 0 3.218.6 4.418 1.582L19.91 3C17.782 1.145 15.055 0 12 0 7.37 0 3.402 2.659 1.492 6.551l3.774 3.214z"
+                        />
+                        <path
+                          fill="#34A853"
+                          d="M16.04 15.345c-1.077.733-2.43 1.164-4.04 1.164-2.955 0-5.46-2-6.355-4.697l-3.805 3.19C3.714 20.254 7.545 23 12 23c3.082 0 5.864-1.018 7.91-2.764l-3.87-2.89z"
+                        />
+                        <path
+                          fill="#4285F4"
+                          d="M23.49 12.273c0-.818-.082-1.609-.227-2.373H12v4.509h6.464c-.277 1.482-1.114 2.736-2.373 3.582l3.87 2.891c2.264-2.091 3.53-5.173 3.53-8.609z"
+                        />
+                        <path
+                          fill="#FBBC05"
+                          d="M5.685 11.812A6.974 6.974 0 0 1 5.645 10c0-.627.087-1.232.227-1.813L2.097 4.973A11.954 11.954 0 0 0 0 10c0 1.79.4 3.49 1.11 5.027l4.575-3.215z"
+                        />
+                      </svg>
+                      <span>Continue with Google</span>
+                    </>
+                  )}
+                </button>
+
+                <p className="mt-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                  Google Sign-In works for registered students, faculty, and staff accounts.
+                </p>
+              </div>
+            )}
           </div>
-        </form>
-
-        <div className="relative flex py-4 items-center">
-          <div className="flex-grow border-t border-slate-200"></div>
-          <span className="flex-shrink mx-4 text-slate-400 text-[10px] font-bold uppercase">Or</span>
-          <div className="flex-grow border-t border-slate-200"></div>
-        </div>
-
-        <button
-          id="btn-google-auth"
-          type="button"
-          onClick={handleGoogleLogin}
-          disabled={loading || googleLoading}
-          className="w-full flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 py-2.5 text-xs font-bold shadow-xs transition-all cursor-pointer disabled:opacity-75 disabled:cursor-wait"
-        >
-          {googleLoading ? (
-            <>
-              <RefreshCw className="h-4 w-4 animate-spin text-brand-blue" />
-              <span className="text-brand-blue">Handshaking with Google...</span>
-            </>
-          ) : (
-            <>
-              <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24">
-                <path
-                  fill="#EA4335"
-                  d="M5.266 9.765A7.077 7.077 0 0 1 12 4.909c1.69 0 3.218.6 4.418 1.582L19.91 3C17.782 1.145 15.055 0 12 0 7.37 0 3.402 2.659 1.492 6.551l3.774 3.214z"
-                />
-                <path
-                  fill="#34A853"
-                  d="M16.04 15.345c-1.077.733-2.43 1.164-4.04 1.164-2.955 0-5.46-2-6.355-4.697l-3.805 3.19C3.714 20.254 7.545 23 12 23c3.082 0 5.864-1.018 7.91-2.764l-3.87-2.89z"
-                />
-                <path
-                  fill="#4285F4"
-                  d="M23.49 12.273c0-.818-.082-1.609-.227-2.373H12v4.509h6.464c-.277 1.482-1.114 2.736-2.373 3.582l3.87 2.891c2.264-2.091 3.53-5.173 3.53-8.609z"
-                />
-                <path
-                  fill="#FBBC05"
-                  d="M5.685 11.812A6.974 6.974 0 0 1 5.645 10c0-.627.087-1.232.227-1.813L2.097 4.973A11.954 11.954 0 0 0 0 10c0 1.79.4 3.49 1.11 5.027l4.575-3.215z"
-                />
-              </svg>
-              <span>Continue with Google</span>
-            </>
-          )}
-        </button>
-
-        {googleLoginStep && (
-          <div className="mt-2.5 text-center text-[10px] font-bold text-brand-blue tracking-wide uppercase animate-pulse flex items-center justify-center gap-1">
-            <RefreshCw className="h-3 w-3 animate-spin" />
-            <span>{googleLoginStep}</span>
-          </div>
-        )}
-
-        <p className="mt-2.5 text-center text-[10.5px] font-medium text-slate-400">
-          Google Sign-In is enabled for registered students, parents, and faculty.
-        </p>
-      </>
-    )}
+        </main>
       </div>
     </div>
   );

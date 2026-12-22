@@ -1,71 +1,71 @@
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 
 export class PasswordService {
   private static readonly SALT_ROUNDS = 10;
 
   /**
-   * Hashes a plain text password using bcrypt
+   * Checks whether a stored string is already a valid bcrypt hash.
+   */
+  public static isBcryptHash(value: string): boolean {
+    return typeof value === 'string' && /^\$2[aby]\$\d{2}\$.{53}$/.test(value);
+  }
+
+  /**
+   * Hashes a plain text password using bcrypt.
    */
   public static async hashPassword(password: string): Promise<string> {
+    if (!password || typeof password !== 'string') {
+      throw new Error('Password is required for hashing.');
+    }
     return await bcrypt.hash(password, this.SALT_ROUNDS);
   }
 
   /**
-   * Compares a plain text password with a stored hash
+   * Strictly compares a plain text password against a stored bcrypt hash.
+   * No plaintext equality, no legacy bypasses, no dual-case shortcuts.
    */
-  public static async comparePassword(password: string, hash: string): Promise<boolean> {
-    if (!password || !hash) return false;
-
-    // Direct check
-    if (hash === password) return true;
-
-    // Dual-case check for default password
-    if (password.toLowerCase() === 'sunshine123' && (hash === 'Sunshine123' || hash === 'sunshine123' || hash.toLowerCase() === 'sunshine123')) {
-      return true;
+  public static async comparePassword(password: string, storedHash: string): Promise<boolean> {
+    if (!password || !storedHash || typeof password !== 'string' || typeof storedHash !== 'string') {
+      return false;
     }
 
-    // Support bcrypt hashes
-    if (hash.startsWith('$2a$') || hash.startsWith('$2b$') || hash.startsWith('$2y$')) {
-      const match = await bcrypt.compare(password, hash);
-      if (match) return true;
-
-      // Dual-case allowance for Sunshine123 / sunshine123 with bcrypt
-      if (password.toLowerCase() === 'sunshine123') {
-        const altPassword = password === 'Sunshine123' ? 'sunshine123' : 'Sunshine123';
-        const altMatch = await bcrypt.compare(altPassword, hash);
-        if (altMatch) return true;
-      }
-    }
-
-    // Legacy fallback hash comparison
-    const calcLegacy = (pw: string) => {
-      let simpleHash = 0;
-      for (let i = 0; i < pw.length; i++) {
-        simpleHash ^= pw.charCodeAt(i);
-      }
-      return `sha256_mock_${simpleHash}`;
-    };
-
-    if (hash === calcLegacy(password)) {
-      return true;
-    }
-
-    if (password.toLowerCase() === 'sunshine123' && (hash === calcLegacy('Sunshine123') || hash === calcLegacy('sunshine123'))) {
-      return true;
+    if (this.isBcryptHash(storedHash)) {
+      return await bcrypt.compare(password, storedHash);
     }
 
     return false;
   }
 
   /**
-   * Generates a random secure temporary password
+   * Generates a cryptographically random temporary password that satisfies
+   * the 8+ character policy (uppercase, lowercase, number, and symbol).
    */
-  public static generateTemporaryPassword(length: number = 10): string {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$';
-    let result = '';
-    for (let i = 0; i < length; i++) {
-      result += chars.charAt(Math.floor(Math.random() * chars.length));
+  public static generateTemporaryPassword(length: number = 12): string {
+    const safeLen = Math.max(10, Math.min(32, Math.floor(length)));
+    const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    const lower = 'abcdefghijkmnpqrstuvwxyz';
+    const digits = '23456789';
+    const symbols = '!@#$%^&*?-_';
+    const all = upper + lower + digits + symbols;
+
+    const chars = [
+      upper[crypto.randomInt(0, upper.length)],
+      lower[crypto.randomInt(0, lower.length)],
+      digits[crypto.randomInt(0, digits.length)],
+      symbols[crypto.randomInt(0, symbols.length)],
+    ];
+
+    while (chars.length < safeLen) {
+      chars.push(all[crypto.randomInt(0, all.length)]);
     }
-    return result;
+
+    // Fisher-Yates shuffle with CSPRNG
+    for (let i = chars.length - 1; i > 0; i--) {
+      const j = crypto.randomInt(0, i + 1);
+      [chars[i], chars[j]] = [chars[j], chars[i]];
+    }
+
+    return chars.join('');
   }
 }

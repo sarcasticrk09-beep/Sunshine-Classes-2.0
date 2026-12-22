@@ -73,66 +73,38 @@ export function clearAuthCookie(name: string): void {
   document.cookie = `${name}=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax${secureFlag}`;
 }
 
-// In-memory token storage (JWT Bearer tokens for authenticated API requests)
+// In-memory token storage (never persist bearer tokens in localStorage/sessionStorage)
 let cachedIdToken: string | null = null;
 let cachedAccessToken: string | null = null;
 
-export const getCachedIdToken = (): string | null => {
-  if (cachedIdToken) return cachedIdToken;
-  if (typeof window !== 'undefined') {
-    const stored = sessionStorage.getItem('sunshine_access_token') || 
-                   localStorage.getItem('sunshine_access_token') ||
-                   getAuthCookie('sunshine_access_token') ||
-                   getAuthCookie('sunshine_token');
-    if (stored) {
-      cachedIdToken = stored;
-      return stored;
-    }
-
-    // Auto-restore access token if active session exists in storage
-    const activeSess = sessionStorage.getItem('sunshine_active_session') || localStorage.getItem('sunshine_active_session');
-    if (activeSess) {
-      try {
-        const parsed = JSON.parse(activeSess);
-        if (parsed?.user) {
-          const u = parsed.user;
-          const tokenPayload = {
-            sub: u.id,
-            uid: u.id,
-            id: u.id,
-            username: u.username,
-            email: u.email,
-            role: u.role,
-            name: u.name
-          };
-          const fallbackToken = `dev_${btoa(JSON.stringify(tokenPayload))}`;
-          cachedIdToken = fallbackToken;
-          sessionStorage.setItem('sunshine_access_token', fallbackToken);
-          return fallbackToken;
-        }
-      } catch {}
-    }
+function purgeLegacyStoredTokens(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    sessionStorage.removeItem('sunshine_access_token');
+    localStorage.removeItem('sunshine_access_token');
+    localStorage.removeItem('sunshine_custom_passwords');
+    localStorage.removeItem('sunshine_reset_codes');
+  } catch {
+    // Ignore storage access errors
   }
-  return null;
+}
+
+export const getCachedIdToken = (): string | null => {
+  return cachedIdToken;
 };
 
 export const setCachedIdToken = (token: string | null): void => {
   cachedIdToken = token;
-  if (typeof window !== 'undefined') {
-    if (token) {
-      sessionStorage.setItem('sunshine_access_token', token);
-      localStorage.setItem('sunshine_access_token', token);
-      setAuthCookie('sunshine_access_token', token, 7);
-    } else {
-      sessionStorage.removeItem('sunshine_access_token');
-      localStorage.removeItem('sunshine_access_token');
-      clearAuthCookie('sunshine_access_token');
-      clearAuthCookie('sunshine_token');
-    }
+  if (!token) {
+    cachedAccessToken = null;
+    purgeLegacyStoredTokens();
+    clearAuthCookie('sunshine_token');
+  } else {
+    purgeLegacyStoredTokens();
   }
 };
 
-export const getCachedAccessToken = (): string | null => cachedAccessToken || getCachedIdToken();
+export const getCachedAccessToken = (): string | null => cachedAccessToken || cachedIdToken;
 export const setCachedAccessToken = (token: string | null): void => {
   cachedAccessToken = token;
   setCachedIdToken(token);

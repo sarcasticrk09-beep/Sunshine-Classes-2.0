@@ -2,6 +2,14 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { User, Lock, ShieldCheck, Mail, Phone, Key, Smartphone, Globe, Check, AlertCircle, X, History, Sparkles, RefreshCw } from 'lucide-react';
 import { useAuth } from '../auth/useAuth';
+import {
+  evaluatePassword,
+  normalizePhone,
+  validateEmail,
+  validatePassword,
+  validatePhone,
+  validateUsername,
+} from '../utils/authValidation';
 
 interface UserProfileSecurityModalProps {
   isOpen: boolean;
@@ -14,7 +22,7 @@ export const UserProfileSecurityModal: React.FC<UserProfileSecurityModalProps> =
   onClose,
   onUserUpdated
 }) => {
-  const { currentUser, changePassword } = useAuth();
+  const { currentUser, changePassword, updateProfile } = useAuth();
   const [activeTab, setActiveTab] = useState<'profile' | 'password' | 'activity'>('profile');
 
   // Profile Form State
@@ -33,55 +41,52 @@ export const UserProfileSecurityModal: React.FC<UserProfileSecurityModalProps> =
 
   if (!isOpen || !currentUser) return null;
 
-  // Password strength checks
-  const meetsMinLength = newPassword.length >= 8;
-  const hasUppercase = /[A-Z]/.test(newPassword);
-  const hasLowercase = /[a-z]/.test(newPassword);
-  const hasNumber = /[0-9]/.test(newPassword);
-  const hasSpecial = /[^A-Za-z0-9]/.test(newPassword);
+  // Password strength checks (shared policy)
+  const pwEval = evaluatePassword(newPassword);
+  const meetsMinLength = pwEval.minLength;
+  const hasUppercase = pwEval.uppercase;
+  const hasLowercase = pwEval.lowercase;
+  const hasNumber = pwEval.number;
+  const hasSpecial = pwEval.symbol;
   const passwordsMatch = newPassword === confirmPassword && confirmPassword !== '';
-  const isPasswordValid = meetsMinLength && hasUppercase && hasLowercase && hasNumber && hasSpecial;
+  const isPasswordValid = pwEval.isValid;
 
-  // Update Profile
+  // Update Profile (server-validated & unique username check)
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setProfileSaving(true);
     setProfileMessage(null);
 
+    const uCheck = validateUsername(username);
+    if (!uCheck.valid) {
+      setProfileMessage({ type: 'error', text: uCheck.error || 'Choose a valid username.' });
+      setProfileSaving(false);
+      return;
+    }
+    const eCheck = validateEmail(email);
+    if (!eCheck.valid) {
+      setProfileMessage({ type: 'error', text: eCheck.error || 'Enter a valid email address.' });
+      setProfileSaving(false);
+      return;
+    }
+    const pCheck = validatePhone(phone);
+    if (!pCheck.valid) {
+      setProfileMessage({ type: 'error', text: pCheck.error || 'Enter a valid 10-digit mobile number.' });
+      setProfileSaving(false);
+      return;
+    }
+
     try {
-      const updatedData = {
-        ...currentUser,
-        username: username.trim(),
-        email: email.trim(),
-        phone: phone.trim(),
-        updatedAt: new Date().toISOString()
-      };
-
-      // Call API to update user profile
-      const res = await fetch('/api/auth/me', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          username: username.trim(),
-          email: email.trim(),
-          phone: phone.trim()
-        })
+      const updatedUser = await updateProfile({
+        username: uCheck.normalized,
+        email: eCheck.normalized,
+        phone: pCheck.normalized,
       });
-
-      // Update local storage fallback
-      const storedUsers = localStorage.getItem('sunshine_users');
-      if (storedUsers) {
-        const users = JSON.parse(storedUsers);
-        const index = users.findIndex((u: any) => u.id === currentUser.id);
-        if (index !== -1) {
-          users[index] = { ...users[index], username: username.trim(), email: email.trim(), phone: phone.trim() };
-          localStorage.setItem('sunshine_users', JSON.stringify(users));
-        }
-      }
-
+      setUsername(updatedUser.username);
+      setEmail(updatedUser.email || eCheck.normalized);
+      setPhone(updatedUser.phone || pCheck.normalized);
       setProfileMessage({ type: 'success', text: 'Profile details updated successfully.' });
-      if (onUserUpdated) onUserUpdated(updatedData);
+      if (onUserUpdated) onUserUpdated(updatedUser);
     } catch (err: any) {
       setProfileMessage({ type: 'error', text: err.message || 'Failed to update profile.' });
     } finally {
@@ -95,8 +100,9 @@ export const UserProfileSecurityModal: React.FC<UserProfileSecurityModalProps> =
     setPasswordSaving(true);
     setPasswordMessage(null);
 
-    if (!isPasswordValid) {
-      setPasswordMessage({ type: 'error', text: 'New password does not meet security criteria.' });
+    const pwCheck = validatePassword(newPassword);
+    if (!pwCheck.valid) {
+      setPasswordMessage({ type: 'error', text: pwCheck.error || 'New password does not meet security criteria.' });
       setPasswordSaving(false);
       return;
     }
@@ -243,10 +249,11 @@ export const UserProfileSecurityModal: React.FC<UserProfileSecurityModalProps> =
                       id="input-user-username"
                       required
                       value={username}
-                      onChange={(e) => setUsername(e.target.value)}
+                      onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, ''))}
                       className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 pl-7 pr-3 py-2.5 text-xs font-mono font-bold text-slate-800 dark:text-slate-100 focus:bg-white focus:outline-none"
                     />
                   </div>
+                  <p className="text-[10px] text-slate-400 mt-1">4–30 chars: a–z, 0–9, dot, _ or -</p>
                 </div>
 
                 <div>
@@ -254,12 +261,14 @@ export const UserProfileSecurityModal: React.FC<UserProfileSecurityModalProps> =
                   <div className="relative">
                     <Phone size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                     <input
-                      type="text"
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
                       id="input-user-phone"
                       value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="e.g. 9870001122"
-                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 pl-8 pr-3 py-2.5 text-xs text-slate-800 dark:text-slate-100 focus:bg-white focus:outline-none font-medium"
+                      onChange={(e) => setPhone(normalizePhone(e.target.value).slice(0, 10))}
+                      placeholder="10-digit mobile number"
+                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 pl-8 pr-3 py-2.5 text-xs text-slate-800 dark:text-slate-100 focus:bg-white focus:outline-none font-medium tabular-nums"
                     />
                   </div>
                 </div>

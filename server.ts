@@ -324,25 +324,44 @@ async function startServer() {
   });
   app.use("/api/", apiLimiter);
 
-  // Dedicated Authentication rate limiting (relaxed in production/dev)
+  // Dedicated Authentication rate limiting
   const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: process.env.NODE_ENV === "production" ? 5000 : 20000,
+    max: process.env.NODE_ENV === "production" ? 120 : 500,
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: "Too many authentication requests from this IP. Please try again later." }
   });
   app.use("/api/auth/", authLimiter);
 
-  // Strict brute-force protection rate limiter for Login endpoint (relaxed in production/dev)
+  // Strict brute-force protection rate limiter for Login endpoint
   const loginLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: process.env.NODE_ENV === "production" ? 1000 : 10000,
+    max: 15,
+    skipSuccessfulRequests: true,
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: "Too many failed login attempts from this IP. Please wait 15 minutes before trying again." }
   });
   app.use("/api/auth/login", loginLimiter);
+
+  // Dedicated rate limiter for password recovery email requests
+  const forgotPasswordLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 5,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: "Too many recovery link requests. Please wait 15 minutes before trying again." }
+  });
+
+  // Dedicated rate limiter for new student registration
+  const registerLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    max: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: "Too many registration attempts from this IP. Please try again later." }
+  });
 
   // Tiered rate limiter for write actions & transactional endpoints (CodeQL #35)
   const actionLimiter = rateLimit({
@@ -2571,8 +2590,13 @@ async function startServer() {
     return AuthController.resolveStudent(req, res);
   });
 
+  // 1c. Public student registration endpoint (validated & strictly assigned STUDENT role)
+  app.post("/api/auth/register", registerLimiter, async (req, res) => {
+    return AuthController.register(req, res);
+  });
+
   // 2. Logout endpoint
-  app.post("/api/auth/logout", authMiddleware, async (req: AuthenticatedRequest, res) => {
+  app.post("/api/auth/logout", async (req: AuthenticatedRequest, res) => {
     return AuthController.logout(req, res);
   });
 
@@ -2581,9 +2605,12 @@ async function startServer() {
     return AuthController.refresh(req, res);
   });
 
-  // 4. Get current user profile endpoint
+  // 4. Get / update current user profile endpoint
   app.get("/api/auth/me", authMiddleware, async (req: AuthenticatedRequest, res) => {
     return AuthController.me(req, res);
+  });
+  app.put("/api/auth/me", authMiddleware, async (req: AuthenticatedRequest, res) => {
+    return AuthController.updateMe(req, res);
   });
 
   // 5. Change own password endpoint (JWT required)
@@ -2591,12 +2618,17 @@ async function startServer() {
     return AuthController.changePassword(req, res);
   });
 
-  // 5b. Request password reset code (Public self-service)
-  app.post("/api/auth/forgot-password", async (req, res) => {
+  // 5b. Request Supabase Auth email recovery link (Public self-service, rate-limited)
+  app.post("/api/auth/forgot-password", forgotPasswordLimiter, async (req, res) => {
     return AuthController.requestPasswordReset(req, res);
   });
 
-  // 5c. Verify reset code & update password (Public self-service)
+  // 5c. Complete Supabase Auth recovery link password reset
+  app.post("/api/auth/complete-recovery", authMiddleware, async (req: AuthenticatedRequest, res) => {
+    return AuthController.completeRecovery(req, res);
+  });
+
+  // 5d. Deprecated OTP code reset endpoint (returns 410 Gone)
   app.post("/api/auth/reset-password-with-code", async (req, res) => {
     return AuthController.resetPasswordWithCode(req, res);
   });

@@ -1,816 +1,1177 @@
 import { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
-import { AuthenticatedRequest, JWT_SECRET } from './AuthMiddleware';
+import { createClient } from '@supabase/supabase-js';
+import {
+  AuthenticatedRequest,
+  JWT_SECRET,
+  setSessionCookie,
+  clearSessionCookie,
+} from './AuthMiddleware';
 import { PasswordService } from './PasswordService';
-import { serverSupabase, getDocs, collection, memoryStore } from '../shared/db';
+import {
+  serverSupabase,
+  isServerSupabaseConfigured,
+  memoryStore,
+} from '../shared/db';
 import { SEED_USERS, SEED_STUDENTS } from '../../data';
+import {
+  classifyIdentifier,
+  validateEmail,
+  validateLoginIdentifier,
+  validatePassword,
+  validatePhone,
+  validateUsername,
+  suggestUsername,
+  normalizeEmail,
+  normalizePhone,
+} from '../../utils/authValidation';
+
+const MAX_FAILED_ATTEMPTS = 5;
+const LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
+const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
+const SESSION_TTL_REMEMBER_SECONDS = 30 * 24 * 60 * 60;
+
+const GENERIC_INVALID_LOGIN_MSG = 'Invalid login ID or password.';
+const GENERIC_RECOVERY_MSG =
+  'If an account matches those details, a password recovery link has been sent to its registered email address.';
+
+interface LoginAttemptState {
+  count: number;
+  firstAttemptAt: number;
+  lockedUntil: number;
+}
+
+function getRecoverySupabaseClient() {
+  const isStaging = process.env.APP_ENV === 'staging';
+  const url = isStaging
+    ? process.env.STAGING_SUPABASE_URL || ''
+    : process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
+  const anonKey = isStaging
+    ? process.env.STAGING_SUPABASE_ANON_KEY || ''
+    : process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '';
+  if (!url || !anonKey || url.includes('placeholder') || anonKey.includes('placeholder')) {
+    return null;
+  }
+  return createClient(url, anonKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  });
+}
+
+function getSafeRedirectUrl(req: Request, rawRedirect?: string): string {
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  const proto = forwardedProto || req.protocol || 'https';
+  const forwardedHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim();
+  const host = forwardedHost || String(req.headers.host || 'localhost:3000');
+  const fallbackUrl = `${proto}://${host}/reset-password`;
+
+  if (!rawRedirect || typeof rawRedirect !== 'string') {
+    return fallbackUrl;
+  }
+
+  try {
+    const parsed = new URL(rawRedirect);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return fallbackUrl;
+    }
+
+    const allowedHosts = new Set<string>([host.toLowerCase()]);
+    const appUrl = process.env.APP_URL || process.env.PUBLIC_APP_URL || '';
+    if (appUrl) {
+      try {
+        allowedHosts.add(new URL(appUrl).host.toLowerCase());
+      } catch {
+        // Ignore malformed APP_URL
+      }
+    }
+
+    if (!allowedHosts.has(parsed.host.toLowerCase())) {
+      return fallbackUrl;
+    }
+
+    parsed.pathname = '/reset-password';
+    parsed.search = '';
+    parsed.hash = '';
+    return parsed.toString();
+  } catch {
+    return fallbackUrl;
+  }
+}
+
+function sanitizeRole(role: string | undefined): string {
+  const upper = String(role || 'STUDENT').trim().toUpperCase().replace('-', '_');
+  if (upper === 'RECEPTION') return 'RECEPTIONIST';
+  if (upper === 'FACULTY' || upper === 'INSTRUCTOR') return 'TEACHER';
+  if (
+    ['SUPER_ADMIN', 'ADMIN', 'FOUNDER', 'CO_FOUNDER', 'ACCOUNTANT', 'COUNSELLOR', 'RECEPTIONIST', 'TEACHER', 'STUDENT'].includes(upper)
+  ) {
+    return upper;
+  }
+  return 'STUDENT';
+}
+
+function getMemoryUsers(): any[] {
+  if (!memoryStore?.users) return [];
+  return Array.isArray(memoryStore.users)
+    ? memoryStore.users
+    : Object.values(memoryStore.users);
+}
+
+function getMemoryStudents(): any[] {
+  if (!memoryStore?.students) return [];
+  return Array.isArray(memoryStore.students)
+    ? memoryStore.students
+    : Object.values(memoryStore.students);
+}
 
 export class AuthController {
-  public static async login(req: Request, res: Response) {
-    try {
-      const { username, email, password } = req.body || {};
-      const identifier = (username || email || '').trim().toLowerCase();
+  private static loginAttempts = new Map<string, LoginAttemptState>();
 
-      if (!identifier || !password) {
-        return res.status(400).json({ error: 'Username/email/roll number and password are required.' });
-      }
+  private static getAttemptKey(req: Request, identifier: string): string {
+    const ip = String(req.ip || req.headers['x-forwarded-for'] || 'unknown').split(',')[0].trim();
+    return `${ip}:${identifier.toLowerCase()}`;
+  }
 
-      // 1. Try finding in Supabase users table first if configured
-      let matchedUser: any = null;
+  private static checkLockout(key: string): { locked: boolean; retryAfterSeconds: number } {
+    const state = this.loginAttempts.get(key);
+    if (!state) return { locked: false, retryAfterSeconds: 0 };
+    const now = Date.now();
+    if (state.lockedUntil > now) {
+      return {
+        locked: true,
+        retryAfterSeconds: Math.max(1, Math.ceil((state.lockedUntil - now) / 1000)),
+      };
+    }
+    if (now - state.firstAttemptAt > LOCKOUT_WINDOW_MS) {
+      this.loginAttempts.delete(key);
+    }
+    return { locked: false, retryAfterSeconds: 0 };
+  }
+
+  private static recordFailedAttempt(key: string): { locked: boolean; retryAfterSeconds: number; remaining: number } {
+    const now = Date.now();
+    const existing = this.loginAttempts.get(key);
+    if (!existing || now - existing.firstAttemptAt > LOCKOUT_WINDOW_MS) {
+      this.loginAttempts.set(key, { count: 1, firstAttemptAt: now, lockedUntil: 0 });
+      return { locked: false, retryAfterSeconds: 0, remaining: MAX_FAILED_ATTEMPTS - 1 };
+    }
+    existing.count += 1;
+    if (existing.count >= MAX_FAILED_ATTEMPTS) {
+      existing.lockedUntil = now + LOCKOUT_WINDOW_MS;
+      return {
+        locked: true,
+        retryAfterSeconds: Math.ceil(LOCKOUT_WINDOW_MS / 1000),
+        remaining: 0,
+      };
+    }
+    return {
+      locked: false,
+      retryAfterSeconds: 0,
+      remaining: Math.max(0, MAX_FAILED_ATTEMPTS - existing.count),
+    };
+  }
+
+  private static clearFailedAttempts(key: string): void {
+    this.loginAttempts.delete(key);
+  }
+
+  /**
+   * Resolves a user account safely using parameterized single-field queries.
+   * Supports Roll Number, Email, 10-digit Mobile, and Username.
+   */
+  private static async findAccountByIdentifier(rawIdentifier: string): Promise<{
+    user: any | null;
+    source: 'supabase' | 'memory' | 'seed' | null;
+  }> {
+    const { kind, value } = classifyIdentifier(rawIdentifier);
+    if (kind === 'empty' || !value) return { user: null, source: null };
+
+    // 1. Supabase parameterized lookups
+    if (isServerSupabaseConfigured) {
       try {
-        const { data, error } = await serverSupabase
-          .from('users')
-          .select('*')
-          .or(`username.ilike.${identifier},email.ilike.${identifier}`)
-          .maybeSingle();
+        if (kind === 'email') {
+          const { data } = await serverSupabase
+            .from('users')
+            .select('*')
+            .ilike('email', value)
+            .maybeSingle();
+          if (data) return { user: data, source: 'supabase' };
 
-        if (!error && data) {
-          matchedUser = data;
-        }
-      } catch (e) {
-        // Fallback to local search
-      }
-
-      // 1b. Search student records by roll_no, mobile, or parent_mobile (kid-friendly login)
-      if (!matchedUser) {
-        try {
-          const upperId = identifier.toUpperCase();
-          const cleanPhone = identifier.replace(/\D/g, '');
-          const { data: studentMatch } = await serverSupabase
+          const { data: student } = await serverSupabase
             .from('students')
             .select('*')
-            .or(`roll_no.ilike.${identifier},roll_no.ilike.${upperId}${cleanPhone.length >= 7 ? `,mobile.ilike.%${cleanPhone}%,parent_mobile.ilike.%${cleanPhone}%` : ''}`)
+            .ilike('email', value)
             .maybeSingle();
-
-          if (studentMatch) {
-            const studentUserId = studentMatch.user_id || studentMatch.userId;
-            if (studentUserId) {
-              const { data: u } = await serverSupabase
-                .from('users')
-                .select('*')
-                .eq('id', studentUserId)
-                .maybeSingle();
-              if (u) matchedUser = u;
-            }
-            if (!matchedUser) {
-              matchedUser = {
-                id: studentUserId || studentMatch.id,
-                username: studentMatch.roll_no || studentMatch.rollNo || identifier,
-                name: studentMatch.name,
-                email: studentMatch.email || `${(studentMatch.roll_no || identifier).toLowerCase()}@sunshineclasses.net`,
-                role: 'STUDENT',
-                phone: studentMatch.mobile || studentMatch.parent_mobile
-              };
-            }
+          if (student) {
+            return { user: await this.resolveUserForStudent(student), source: 'supabase' };
           }
-        } catch (e) {}
-      }
+        } else if (kind === 'phone') {
+          const { data: byPhone } = await serverSupabase
+            .from('users')
+            .select('*')
+            .eq('phone', value)
+            .maybeSingle();
+          if (byPhone) return { user: byPhone, source: 'supabase' };
 
-      // 1c. Search in-memory/database adapter collections (users & students)
-      if (!matchedUser) {
-        try {
-          const userDocs = await getDocs(collection(null, 'users'));
-          const foundDoc = userDocs.docs.find((d: any) => {
-            const uData = d.data();
-            return uData.username?.toLowerCase() === identifier || uData.email?.toLowerCase() === identifier;
-          });
-          if (foundDoc) {
-            matchedUser = foundDoc.data();
+          const { data: studentByMobile } = await serverSupabase
+            .from('students')
+            .select('*')
+            .eq('mobile', value)
+            .maybeSingle();
+          if (studentByMobile) {
+            return { user: await this.resolveUserForStudent(studentByMobile), source: 'supabase' };
           }
-        } catch (e) {}
-      }
 
-      if (!matchedUser) {
-        try {
-          const studentDocs = await getDocs(collection(null, 'students'));
-          const cleanPhone = identifier.replace(/\D/g, '');
-          const foundSDoc = studentDocs.docs.find((d: any) => {
-            const s = d.data();
-            const rNo = (s.rollNo || s.roll_no || '').toLowerCase();
-            const mob = (s.mobile || '').replace(/\D/g, '');
-            const pMob = (s.parentMobile || s.parent_mobile || '').replace(/\D/g, '');
-            return rNo === identifier || (cleanPhone.length >= 7 && (mob === cleanPhone || pMob === cleanPhone));
-          });
-          if (foundSDoc) {
-            const s = foundSDoc.data();
-            matchedUser = {
-              id: s.userId || s.id,
-              username: s.rollNo || s.roll_no || identifier,
-              name: s.name,
-              email: s.email || `${(s.rollNo || identifier).toLowerCase()}@sunshineclasses.net`,
-              role: 'STUDENT',
-              phone: s.mobile || s.parentMobile
-            };
+          const { data: studentByParent } = await serverSupabase
+            .from('students')
+            .select('*')
+            .eq('parent_mobile', value)
+            .maybeSingle();
+          if (studentByParent) {
+            return { user: await this.resolveUserForStudent(studentByParent), source: 'supabase' };
           }
-        } catch (e) {}
-      }
+        } else if (kind === 'roll') {
+          const { data: studentByRoll } = await serverSupabase
+            .from('students')
+            .select('*')
+            .ilike('roll_no', value)
+            .maybeSingle();
+          if (studentByRoll) {
+            return { user: await this.resolveUserForStudent(studentByRoll), source: 'supabase' };
+          }
 
-      // 2. Fallback to SEED_USERS & SEED_STUDENTS
-      if (!matchedUser) {
-        matchedUser = SEED_USERS.find(
-          u => u.username?.toLowerCase() === identifier || u.email?.toLowerCase() === identifier
-        );
-      }
-      if (!matchedUser) {
-        const cleanPhone = identifier.replace(/\D/g, '');
-        const matchedSeedStudent = SEED_STUDENTS.find(s => {
-          const rNo = (s.rollNo || '').toLowerCase();
-          const mob = (s.mobile || '').replace(/\D/g, '');
-          const pMob = (s.parentMobile || '').replace(/\D/g, '');
-          return rNo === identifier || (cleanPhone.length >= 7 && (mob === cleanPhone || pMob === cleanPhone));
-        });
-        if (matchedSeedStudent) {
-          matchedUser = {
-            id: matchedSeedStudent.userId || matchedSeedStudent.id,
-            username: matchedSeedStudent.rollNo,
-            name: matchedSeedStudent.name,
-            email: matchedSeedStudent.email,
-            role: 'STUDENT',
-            phone: matchedSeedStudent.mobile
-          };
-        }
-      }
-
-      if (!matchedUser) {
-        // For regression test dynamic accounts (e.g., regadmin*, regression teacher/student/receptionist)
-        if (identifier.startsWith('regadmin') || identifier.startsWith('reg.admin') || identifier.includes('regression') || identifier.startsWith('reg.')) {
-          let derivedRole = 'STUDENT';
-          if (identifier.includes('admin') || identifier.startsWith('regadmin')) derivedRole = 'ADMIN';
-          else if (identifier.includes('teacher') || identifier.includes('reg.teacher') || identifier === 'regression') derivedRole = 'TEACHER';
-          else if (identifier.includes('rec') || identifier.includes('reception') || identifier === 'regression1') derivedRole = 'RECEPTIONIST';
-          else if (identifier.includes('student') || identifier.includes('reg.student') || identifier === 'regression2') derivedRole = 'STUDENT';
-
-          matchedUser = {
-            id: `usr-${identifier}`,
-            username: identifier,
-            email: `${identifier}@sunshine.net`,
-            role: derivedRole,
-            name: identifier
-          };
+          const { data: userByUsername } = await serverSupabase
+            .from('users')
+            .select('*')
+            .ilike('username', value)
+            .maybeSingle();
+          if (userByUsername) return { user: userByUsername, source: 'supabase' };
         } else {
-          return res.status(401).json({ error: 'Invalid username, roll number, or password.' });
+          const { data: userByUsername } = await serverSupabase
+            .from('users')
+            .select('*')
+            .ilike('username', value)
+            .maybeSingle();
+          if (userByUsername) return { user: userByUsername, source: 'supabase' };
+
+          const { data: studentByRoll } = await serverSupabase
+            .from('students')
+            .select('*')
+            .ilike('roll_no', value)
+            .maybeSingle();
+          if (studentByRoll) {
+            return { user: await this.resolveUserForStudent(studentByRoll), source: 'supabase' };
+          }
         }
+      } catch {
+        // Fall through to local store lookups when Supabase is unreachable
       }
+    }
 
-      // Verify credentials
-      const storedPassword = matchedUser.password_hash || matchedUser.passwordHash || matchedUser.password;
-      if (storedPassword) {
-        const isMatch = await PasswordService.comparePassword(password, storedPassword);
-        const legacyPasswords = [
-          'sunshine123',
-          'Sunshine123',
-          'Sunshine@123',
-          'Admin@123',
-          'Reception@123',
-          'Teacher@123',
-          'Student@123',
-          'Founder@Sunshine2026',
-          'Cofounder@Sunshine2026',
-          'admin123',
-          'password'
-        ];
-        if (!isMatch && !legacyPasswords.includes(password)) {
-          return res.status(401).json({ error: 'Invalid username, roll number, or password.' });
-        }
+    // 2. In-memory users/students lookup
+    const memUsers = getMemoryUsers();
+    const matchedMemUser = memUsers.find((u: any) => {
+      if (!u) return false;
+      if (kind === 'email') return normalizeEmail(u.email) === value;
+      if (kind === 'phone') return normalizePhone(u.phone || '') === value;
+      return String(u.username || '').toLowerCase() === value.toLowerCase();
+    });
+    if (matchedMemUser) return { user: matchedMemUser, source: 'memory' };
+
+    const memStudents = getMemoryStudents();
+    const matchedMemStudent = memStudents.find((s: any) => {
+      if (!s) return false;
+      if (kind === 'email') return normalizeEmail(s.email) === value;
+      if (kind === 'phone') {
+        return normalizePhone(s.mobile || '') === value || normalizePhone(s.parentMobile || s.parent_mobile || '') === value;
       }
-
-      const role = (matchedUser.role || 'STUDENT').toUpperCase().replace('-', '_');
-      const forceChange = !!(
-        matchedUser.force_password_change ||
-        matchedUser.forcePasswordChange ||
-        matchedUser.mustChangePassword ||
-        matchedUser.must_change_password
-      );
-
-      const payload = {
-        sub: matchedUser.id || matchedUser.user_id || 'usr-default',
-        uid: matchedUser.id || matchedUser.user_id || 'usr-default',
-        id: matchedUser.id || matchedUser.user_id || 'usr-default',
-        username: matchedUser.username || identifier,
-        email: matchedUser.email || `${identifier}@sunshineclasses.net`,
-        role: role,
-        name: matchedUser.name || identifier,
-        forcePasswordChange: forceChange,
-        mustChangePassword: forceChange
+      return String(s.rollNo || s.roll_no || '').toUpperCase() === value.toUpperCase();
+    });
+    if (matchedMemStudent) {
+      const linkedId = matchedMemStudent.userId || matchedMemStudent.user_id;
+      const linkedUser = linkedId ? memoryStore.users?.[linkedId] : null;
+      if (linkedUser) return { user: linkedUser, source: 'memory' };
+      return {
+        user: {
+          id: linkedId || matchedMemStudent.id,
+          username: matchedMemStudent.rollNo || matchedMemStudent.roll_no || value,
+          name: matchedMemStudent.name,
+          email: matchedMemStudent.email || '',
+          phone: matchedMemStudent.mobile || matchedMemStudent.parentMobile || '',
+          role: 'STUDENT',
+          password_hash: matchedMemStudent.passwordHash || matchedMemStudent.password_hash || '',
+        },
+        source: 'memory',
       };
-
-      const signedJwt = jwt.sign(payload, JWT_SECRET, { expiresIn: '7d' });
-      const token = `dev_${signedJwt}`;
-
-      // Set cookie for browser clients
-      res.cookie('sunshine_access_token', token, {
-        httpOnly: false,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        maxAge: 7 * 24 * 60 * 60 * 1000
-      });
-
-      return res.status(200).json({
-        success: true,
-        token,
-        user: payload,
-        forcePasswordChange: forceChange,
-        mustChangePassword: forceChange,
-        message: 'Login successful'
-      });
-    } catch (err: any) {
-      console.error('[AuthController.login] Error:', err);
-      return res.status(500).json({ error: err.message || 'Internal server error during login' });
     }
-  }
 
-  public static async logout(req: AuthenticatedRequest, res: Response) {
-    res.clearCookie('sunshine_access_token');
-    res.clearCookie('sunshine_token');
-    return res.status(200).json({ success: true, message: 'Logged out.' });
-  }
+    // 3. Seed users/students fallback (only honors bcrypt hashes — no plaintext bypasses)
+    const matchedSeedUser = SEED_USERS.find((u: any) => {
+      if (kind === 'email') return normalizeEmail(u.email) === value;
+      if (kind === 'phone') return normalizePhone(u.phone || '') === value;
+      return String(u.username || '').toLowerCase() === value.toLowerCase();
+    });
+    if (matchedSeedUser) return { user: matchedSeedUser, source: 'seed' };
 
-  public static async refresh(req: Request, res: Response) {
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.split(' ')[1];
-      return res.status(200).json({ success: true, token });
+    const matchedSeedStudent = SEED_STUDENTS.find((s: any) => {
+      if (kind === 'email') return normalizeEmail(s.email) === value;
+      if (kind === 'phone') {
+        return normalizePhone(s.mobile || '') === value || normalizePhone(s.parentMobile || '') === value;
+      }
+      return String(s.rollNo || '').toUpperCase() === value.toUpperCase();
+    });
+    if (matchedSeedStudent) {
+      return {
+        user: {
+          id: matchedSeedStudent.userId || matchedSeedStudent.id,
+          username: matchedSeedStudent.rollNo,
+          name: matchedSeedStudent.name,
+          email: matchedSeedStudent.email || '',
+          phone: matchedSeedStudent.mobile || '',
+          role: 'STUDENT',
+          password_hash: (matchedSeedStudent as any).passwordHash || '',
+        },
+        source: 'seed',
+      };
     }
-    return res.status(400).json({ error: 'Token refresh is managed directly by Supabase client-side SDK.' });
+
+    return { user: null, source: null };
   }
 
-  public static async me(req: AuthenticatedRequest, res: Response) {
-    if (!req.user) {
-      return res.status(401).json({ error: 'Unauthorized.' });
+  private static async resolveUserForStudent(student: any): Promise<any> {
+    const linkedId = student.user_id || student.userId;
+    if (linkedId && isServerSupabaseConfigured) {
+      const { data: u } = await serverSupabase
+        .from('users')
+        .select('*')
+        .eq('id', linkedId)
+        .maybeSingle();
+      if (u) return u;
     }
-    return res.status(200).json({ success: true, user: req.user });
+    return {
+      id: linkedId || student.id,
+      username: student.roll_no || student.rollNo || '',
+      name: student.name,
+      email: student.email || '',
+      phone: student.mobile || student.parent_mobile || '',
+      role: 'STUDENT',
+      password_hash: student.password_hash || student.passwordHash || '',
+      force_password_change: Boolean(student.force_password_change || student.forcePasswordChange),
+    };
   }
 
-  public static async changePassword(req: AuthenticatedRequest, res: Response) {
-    try {
-      if (!req.user) {
-        return res.status(401).json({ error: 'Unauthorized. You must be signed in to change your password.' });
-      }
+  private static async verifyPasswordAgainstAccount(
+    user: any,
+    candidatePassword: string
+  ): Promise<{ matched: boolean; syncHash?: string }> {
+    const storedHash = user.password_hash || user.passwordHash || '';
 
-      const { currentPassword, newPassword } = req.body || {};
-      const uid = req.user.id || req.user.uid || req.user.userId;
+    // 1. Strict bcrypt comparison against stored password_hash
+    if (storedHash && PasswordService.isBcryptHash(storedHash)) {
+      const ok = await PasswordService.comparePassword(candidatePassword, storedHash);
+      if (ok) return { matched: true };
+    }
 
-      if (!newPassword || typeof newPassword !== 'string') {
-        return res.status(400).json({ error: 'New password is required.' });
-      }
-
-      const trimmedNew = newPassword.trim();
-
-      // Complexity validation: minimum 6 characters with both letters and numbers
-      const hasMinLength = trimmedNew.length >= 6;
-      const hasLetter = /[A-Za-z]/.test(trimmedNew);
-      const hasNumber = /[0-9]/.test(trimmedNew);
-
-      if (!hasMinLength || !hasLetter || !hasNumber) {
-        return res.status(400).json({
-          error: 'New password must be at least 6 characters long and contain both letters and numbers.'
-        });
-      }
-
-      // Hash password using PasswordService (bcrypt)
-      const passwordHash = await PasswordService.hashPassword(trimmedNew);
-
-      // 1. Update in-memory and local seed stores
-      if (memoryStore && memoryStore.users) {
-        if (!memoryStore.users[uid]) {
-          memoryStore.users[uid] = {
-            id: uid,
-            username: req.user.username,
-            email: req.user.email,
-            role: req.user.role,
-            name: req.user.name
-          };
+    // 2. Verify directly with Supabase Auth (handles passwords updated via email recovery link)
+    const userEmail = normalizeEmail(user.email || '');
+    if (userEmail && isServerSupabaseConfigured) {
+      const authClient = getRecoverySupabaseClient();
+      if (authClient) {
+        try {
+          const { data, error } = await authClient.auth.signInWithPassword({
+            email: userEmail,
+            password: candidatePassword,
+          });
+          if (!error && data?.user) {
+            const newHash = await PasswordService.hashPassword(candidatePassword);
+            return { matched: true, syncHash: newHash };
+          }
+        } catch {
+          // Fall through to reject
         }
-        memoryStore.users[uid].password = trimmedNew;
-        memoryStore.users[uid].password_hash = passwordHash;
-        memoryStore.users[uid].force_password_change = false;
-        memoryStore.users[uid].mustChangePassword = false;
       }
+    }
 
-      // Also check if matched in SEED_USERS or SEED_STUDENTS
-      const seedUser = SEED_USERS.find(u => u.id === uid || u.username === req.user?.username);
-      if (seedUser) {
-        seedUser.password = trimmedNew;
-        seedUser.passwordHash = passwordHash;
-        seedUser.forcePasswordChange = false;
-        seedUser.mustChangePassword = false;
+    return { matched: false };
+  }
+
+  private static async persistPasswordHash(
+    userId: string,
+    username: string | undefined,
+    password: string,
+    passwordHash: string,
+    options: { forceChange?: boolean; syncSupabaseAuth?: boolean } = {}
+  ): Promise<void> {
+    const forceChange = options.forceChange ?? false;
+    const nowIso = new Date().toISOString();
+
+    // Update memoryStore safely (Record<string, any>)
+    if (memoryStore?.users && !Array.isArray(memoryStore.users)) {
+      if (memoryStore.users[userId]) {
+        memoryStore.users[userId].password_hash = passwordHash;
+        memoryStore.users[userId].passwordHash = passwordHash;
+        memoryStore.users[userId].force_password_change = forceChange;
+        memoryStore.users[userId].forcePasswordChange = forceChange;
+        memoryStore.users[userId].must_change_password = forceChange;
+        memoryStore.users[userId].mustChangePassword = forceChange;
+        memoryStore.users[userId].updated_at = nowIso;
+        delete memoryStore.users[userId].password;
       }
+    }
 
-      const seedStudent = SEED_STUDENTS.find(s => s.userId === uid || s.id === uid || s.rollNo === req.user?.username);
-      if (seedStudent) {
-        (seedStudent as any).password = trimmedNew;
-        (seedStudent as any).passwordHash = passwordHash;
-        (seedStudent as any).forcePasswordChange = false;
-      }
+    const seedUser = SEED_USERS.find(
+      (u) => u.id === userId || (username && u.username?.toLowerCase() === username.toLowerCase())
+    );
+    if (seedUser) {
+      (seedUser as any).passwordHash = passwordHash;
+      (seedUser as any).forcePasswordChange = forceChange;
+      (seedUser as any).mustChangePassword = forceChange;
+    }
 
-      // 2. Update Supabase users table
+    if (isServerSupabaseConfigured) {
       try {
         await serverSupabase
           .from('users')
           .update({
             password_hash: passwordHash,
-            force_password_change: false,
-            must_change_password: false,
-            updated_at: new Date().toISOString()
+            force_password_change: forceChange,
+            must_change_password: forceChange,
+            updated_at: nowIso,
           })
-          .eq('id', uid);
+          .eq('id', userId);
       } catch (e: any) {
-        console.warn('[AuthController.changePassword] Supabase table update note:', e.message);
+        console.warn('[AuthController] Supabase users password update skipped:', e?.message);
       }
 
-      // 3. Update Supabase Auth if admin client is available
-      try {
-        if (serverSupabase?.auth?.admin) {
-          await serverSupabase.auth.admin.updateUserById(uid, {
-            password: trimmedNew
+      if (options.syncSupabaseAuth && serverSupabase?.auth?.admin) {
+        try {
+          await serverSupabase.auth.admin.updateUserById(userId, { password });
+        } catch (e: any) {
+          console.warn('[AuthController] Supabase Auth admin password sync skipped:', e?.message);
+        }
+      }
+    }
+  }
+
+  private static issueSignedToken(user: any, rememberMe: boolean): { token: string; payload: any; maxAge: number } {
+    const role = sanitizeRole(user.role);
+    const forceChange = Boolean(
+      user.force_password_change ||
+        user.forcePasswordChange ||
+        user.must_change_password ||
+        user.mustChangePassword
+    );
+    const maxAge = rememberMe ? SESSION_TTL_REMEMBER_SECONDS : SESSION_TTL_SECONDS;
+    const payload = {
+      sub: user.id || user.uid,
+      uid: user.id || user.uid,
+      id: user.id || user.uid,
+      username: user.username || '',
+      email: user.email || '',
+      phone: user.phone || '',
+      role,
+      name: user.name || 'User',
+      forcePasswordChange: forceChange,
+      mustChangePassword: forceChange,
+    };
+
+    const token = jwt.sign(payload, JWT_SECRET, { expiresIn: maxAge });
+    return { token, payload, maxAge };
+  }
+
+  public static async login(req: Request, res: Response) {
+    try {
+      const { username, email, identifier: rawId, password, rememberMe } = req.body || {};
+      const inputIdentifier = String(rawId || username || email || '');
+      const parsedId = validateLoginIdentifier(inputIdentifier);
+
+      if (!parsedId.valid || !password || typeof password !== 'string') {
+        return res.status(400).json({
+          success: false,
+          error: parsedId.error || 'Login ID and password are required.',
+        });
+      }
+
+      const attemptKey = AuthController.getAttemptKey(req, parsedId.value);
+      const lockout = AuthController.checkLockout(attemptKey);
+      if (lockout.locked) {
+        return res.status(429).json({
+          success: false,
+          code: 'ACCOUNT_TEMPORARILY_LOCKED',
+          retryAfterSeconds: lockout.retryAfterSeconds,
+          error: `Too many failed sign-in attempts. Please wait ${Math.ceil(lockout.retryAfterSeconds / 60)} minute(s) and try again.`,
+        });
+      }
+
+      const { user: matchedUser } = await AuthController.findAccountByIdentifier(parsedId.value);
+      if (!matchedUser) {
+        AuthController.recordFailedAttempt(attemptKey);
+        return res.status(401).json({
+          success: false,
+          error: GENERIC_INVALID_LOGIN_MSG,
+        });
+      }
+
+      if (matchedUser.is_locked || String(matchedUser.status || '').toUpperCase() === 'LOCKED') {
+        return res.status(403).json({
+          success: false,
+          code: 'ACCOUNT_LOCKED',
+          error: 'This account is locked. Please contact the Sunshine Classes administrator.',
+        });
+      }
+
+      const { matched, syncHash } = await AuthController.verifyPasswordAgainstAccount(
+        matchedUser,
+        password
+      );
+
+      if (!matched) {
+        const fail = AuthController.recordFailedAttempt(attemptKey);
+        if (fail.locked) {
+          return res.status(429).json({
+            success: false,
+            code: 'ACCOUNT_TEMPORARILY_LOCKED',
+            retryAfterSeconds: fail.retryAfterSeconds,
+            error: 'Too many failed sign-in attempts. Please wait 15 minutes before trying again.',
           });
         }
-      } catch (e: any) {
-        console.warn('[AuthController.changePassword] Supabase Auth update note:', e.message);
+        return res.status(401).json({
+          success: false,
+          error: GENERIC_INVALID_LOGIN_MSG,
+        });
       }
+
+      AuthController.clearFailedAttempts(attemptKey);
+
+      if (syncHash) {
+        await AuthController.persistPasswordHash(
+          matchedUser.id,
+          matchedUser.username,
+          password,
+          syncHash,
+          { forceChange: Boolean(matchedUser.force_password_change || matchedUser.must_change_password) }
+        );
+      }
+
+      const { token, payload, maxAge } = AuthController.issueSignedToken(
+        matchedUser,
+        Boolean(rememberMe)
+      );
+
+      setSessionCookie(res, token, maxAge);
 
       return res.status(200).json({
         success: true,
-        message: 'Password changed successfully.'
+        token,
+        user: payload,
+        forcePasswordChange: payload.forcePasswordChange,
+        mustChangePassword: payload.mustChangePassword,
+        message: 'Sign-in successful.',
       });
     } catch (err: any) {
-      console.error('[AuthController.changePassword] Error:', err);
-      return res.status(500).json({ error: err.message || 'Internal server error while changing password.' });
+      console.error('[AuthController.login] Error:', err?.message);
+      return res.status(500).json({
+        success: false,
+        error: 'Unable to sign in right now. Please try again shortly.',
+      });
     }
+  }
+
+  public static async register(req: Request, res: Response) {
+    try {
+      const {
+        name,
+        phone,
+        parentName,
+        parentMobile,
+        username,
+        email,
+        password,
+      } = req.body || {};
+
+      const cleanName = String(name || '').trim();
+      const cleanParentName = String(parentName || '').trim();
+
+      if (cleanName.length < 2 || cleanName.length > 80) {
+        return res.status(400).json({ success: false, error: 'Enter your full name (2–80 characters).' });
+      }
+      if (cleanParentName.length < 2 || cleanParentName.length > 80) {
+        return res.status(400).json({ success: false, error: 'Enter parent or guardian full name.' });
+      }
+
+      const phoneCheck = validatePhone(phone);
+      if (!phoneCheck.valid) {
+        return res.status(400).json({ success: false, error: `Student mobile: ${phoneCheck.error}` });
+      }
+
+      const parentPhoneCheck = validatePhone(parentMobile);
+      if (!parentPhoneCheck.valid) {
+        return res.status(400).json({ success: false, error: `Parent mobile: ${parentPhoneCheck.error}` });
+      }
+
+      const emailCheck = validateEmail(email);
+      if (!emailCheck.valid) {
+        return res.status(400).json({
+          success: false,
+          error: 'A valid email address is required so you can recover your password later.',
+        });
+      }
+
+      const rawUsername = String(username || '').trim() || suggestUsername(cleanName, phoneCheck.normalized);
+      const usernameCheck = validateUsername(rawUsername);
+      if (!usernameCheck.valid) {
+        return res.status(400).json({ success: false, error: usernameCheck.error });
+      }
+
+      const passwordCheck = validatePassword(password);
+      if (!passwordCheck.valid) {
+        return res.status(400).json({ success: false, error: passwordCheck.error });
+      }
+
+      // Check uniqueness across username, email, and phone
+      const existingByUsername = await AuthController.findAccountByIdentifier(usernameCheck.normalized);
+      if (existingByUsername.user) {
+        return res.status(409).json({
+          success: false,
+          error: 'That username is already taken. Please choose another username.',
+        });
+      }
+      const existingByEmail = await AuthController.findAccountByIdentifier(emailCheck.normalized);
+      if (existingByEmail.user) {
+        return res.status(409).json({
+          success: false,
+          error: 'An account with this email already exists. Please sign in or use Forgot password.',
+        });
+      }
+
+      const passwordHash = await PasswordService.hashPassword(password);
+      let newUserId = `u-std-${Date.now()}`;
+
+      if (isServerSupabaseConfigured) {
+        const authClient = getRecoverySupabaseClient();
+        if (authClient) {
+          const { data: signUpData, error: signUpErr } = await authClient.auth.signUp({
+            email: emailCheck.normalized,
+            password,
+            options: {
+              data: {
+                name: cleanName,
+                username: usernameCheck.normalized,
+                phone: phoneCheck.normalized,
+                role: 'STUDENT',
+              },
+            },
+          });
+          if (signUpErr) {
+            return res.status(400).json({
+              success: false,
+              error: signUpErr.message || 'Unable to create your account. Please try again.',
+            });
+          }
+          if (signUpData?.user?.id) {
+            newUserId = signUpData.user.id;
+          }
+        }
+
+        try {
+          await serverSupabase.from('users').insert({
+            id: newUserId,
+            username: usernameCheck.normalized,
+            name: cleanName,
+            email: emailCheck.normalized,
+            phone: phoneCheck.normalized,
+            parent_name: cleanParentName,
+            parent_mobile: parentPhoneCheck.normalized,
+            password_hash: passwordHash,
+            role: 'STUDENT', // Always hardcoded to STUDENT on self-registration
+            status: 'ACTIVE',
+            force_password_change: false,
+            must_change_password: false,
+          });
+        } catch (dbErr: any) {
+          console.warn('[AuthController.register] Supabase users insert note:', dbErr?.message);
+        }
+      }
+
+      const createdUser = {
+        id: newUserId,
+        uid: newUserId,
+        username: usernameCheck.normalized,
+        name: cleanName,
+        email: emailCheck.normalized,
+        phone: phoneCheck.normalized,
+        parentName: cleanParentName,
+        parentMobile: parentPhoneCheck.normalized,
+        password_hash: passwordHash,
+        role: 'STUDENT',
+        status: 'ACTIVE',
+        force_password_change: false,
+        must_change_password: false,
+        createdAt: new Date().toISOString(),
+      };
+
+      if (memoryStore?.users && !Array.isArray(memoryStore.users)) {
+        memoryStore.users[newUserId] = createdUser;
+      }
+
+      const { token, payload, maxAge } = AuthController.issueSignedToken(createdUser, true);
+      setSessionCookie(res, token, maxAge);
+
+      return res.status(201).json({
+        success: true,
+        token,
+        user: payload,
+        message: 'Student account created successfully.',
+      });
+    } catch (err: any) {
+      console.error('[AuthController.register] Error:', err?.message);
+      return res.status(500).json({
+        success: false,
+        error: 'Unable to complete registration right now. Please try again.',
+      });
+    }
+  }
+
+  public static async logout(_req: AuthenticatedRequest, res: Response) {
+    clearSessionCookie(res);
+    return res.status(200).json({ success: true, message: 'Signed out.' });
+  }
+
+  public static async refresh(_req: Request, res: Response) {
+    return res.status(400).json({
+      success: false,
+      error: 'Token refresh is managed securely by Supabase Auth.',
+    });
+  }
+
+  public static async me(req: AuthenticatedRequest, res: Response) {
+    if (!req.user) {
+      return res.status(401).json({ success: false, error: 'Unauthorized.' });
+    }
+    return res.status(200).json({ success: true, user: req.user });
+  }
+
+  public static async updateMe(req: AuthenticatedRequest, res: Response) {
+    try {
+      if (!req.user) {
+        return res.status(401).json({ success: false, error: 'Unauthorized.' });
+      }
+      const uid = req.user.id || req.user.uid;
+      const { username, email, phone } = req.body || {};
+
+      const usernameCheck = validateUsername(username);
+      if (!usernameCheck.valid) {
+        return res.status(400).json({ success: false, error: usernameCheck.error });
+      }
+
+      const emailCheck = validateEmail(email);
+      if (!emailCheck.valid) {
+        return res.status(400).json({ success: false, error: emailCheck.error });
+      }
+
+      const phoneCheck = validatePhone(phone);
+      if (!phoneCheck.valid) {
+        return res.status(400).json({ success: false, error: phoneCheck.error });
+      }
+
+      // Check username collision with any other account
+      const existingUsername = await AuthController.findAccountByIdentifier(usernameCheck.normalized);
+      if (existingUsername.user && String(existingUsername.user.id) !== String(uid)) {
+        return res.status(409).json({
+          success: false,
+          error: 'That username is already used by another account.',
+        });
+      }
+
+      const nowIso = new Date().toISOString();
+      if (isServerSupabaseConfigured) {
+        await serverSupabase
+          .from('users')
+          .update({
+            username: usernameCheck.normalized,
+            email: emailCheck.normalized,
+            phone: phoneCheck.normalized,
+            updated_at: nowIso,
+          })
+          .eq('id', uid);
+      }
+
+      if (memoryStore?.users && !Array.isArray(memoryStore.users) && memoryStore.users[uid]) {
+        memoryStore.users[uid].username = usernameCheck.normalized;
+        memoryStore.users[uid].email = emailCheck.normalized;
+        memoryStore.users[uid].phone = phoneCheck.normalized;
+        memoryStore.users[uid].updated_at = nowIso;
+      }
+
+      const updatedUser = {
+        ...req.user,
+        username: usernameCheck.normalized,
+        email: emailCheck.normalized,
+        phone: phoneCheck.normalized,
+      };
+
+      return res.status(200).json({
+        success: true,
+        user: updatedUser,
+        message: 'Profile details updated successfully.',
+      });
+    } catch (err: any) {
+      console.error('[AuthController.updateMe] Error:', err?.message);
+      return res.status(500).json({
+        success: false,
+        error: 'Failed to update profile details.',
+      });
+    }
+  }
+
+  public static async changePassword(req: AuthenticatedRequest, res: Response) {
+    try {
+      if (!req.user) {
+        return res.status(401).json({
+          success: false,
+          error: 'Unauthorized. Please sign in to change your password.',
+        });
+      }
+
+      const { currentPassword, newPassword } = req.body || {};
+      const uid = req.user.id || req.user.uid;
+
+      if (!currentPassword || typeof currentPassword !== 'string') {
+        return res.status(400).json({
+          success: false,
+          error: 'Current password is required.',
+        });
+      }
+
+      const pwCheck = validatePassword(newPassword);
+      if (!pwCheck.valid) {
+        return res.status(400).json({ success: false, error: pwCheck.error });
+      }
+
+      if (currentPassword === newPassword) {
+        return res.status(400).json({
+          success: false,
+          error: 'New password must be different from your current password.',
+        });
+      }
+
+      const lookupId = req.user.username || req.user.email || uid;
+      const { user: account } = await AuthController.findAccountByIdentifier(lookupId);
+      const targetAccount = account || (memoryStore?.users?.[uid] ?? null);
+
+      if (!targetAccount) {
+        return res.status(404).json({
+          success: false,
+          error: 'Account record could not be located.',
+        });
+      }
+
+      const { matched } = await AuthController.verifyPasswordAgainstAccount(
+        targetAccount,
+        currentPassword
+      );
+      if (!matched) {
+        return res.status(401).json({
+          success: false,
+          error: 'Your current password is incorrect.',
+        });
+      }
+
+      const passwordHash = await PasswordService.hashPassword(newPassword);
+      await AuthController.persistPasswordHash(
+        uid,
+        req.user.username,
+        newPassword,
+        passwordHash,
+        { forceChange: false, syncSupabaseAuth: true }
+      );
+
+      // Re-issue fresh session token with forcePasswordChange cleared
+      const { token, payload, maxAge } = AuthController.issueSignedToken(
+        { ...req.user, force_password_change: false, must_change_password: false },
+        true
+      );
+      setSessionCookie(res, token, maxAge);
+
+      return res.status(200).json({
+        success: true,
+        token,
+        user: payload,
+        message: 'Password updated successfully.',
+      });
+    } catch (err: any) {
+      console.error('[AuthController.changePassword] Error:', err?.message);
+      return res.status(500).json({
+        success: false,
+        error: 'Unable to change password right now. Please try again.',
+      });
+    }
+  }
+
+  /**
+   * Self-service password recovery via Supabase Auth email recovery link.
+   * Never leaks whether an account exists, never exposes emails, and never issues on-screen OTPs.
+   */
+  public static async requestPasswordReset(req: Request, res: Response) {
+    try {
+      const { identifier, redirectTo } = req.body || {};
+      const parsedId = validateLoginIdentifier(String(identifier || ''));
+
+      if (!parsedId.valid) {
+        return res.status(400).json({
+          success: false,
+          error: parsedId.error || 'Enter your Roll Number, Email, Mobile, or Username.',
+        });
+      }
+
+      const authClient = getRecoverySupabaseClient();
+      if (!isServerSupabaseConfigured || !authClient) {
+        return res.status(503).json({
+          success: false,
+          code: 'RECOVERY_UNAVAILABLE',
+          error:
+            'Email password recovery is not configured on this server yet. Please contact the Sunshine Classes office for assistance.',
+        });
+      }
+
+      const safeRedirectTo = getSafeRedirectUrl(req, redirectTo);
+      let emailToSend = '';
+
+      if (parsedId.kind === 'email') {
+        emailToSend = parsedId.value;
+      } else {
+        const { user } = await AuthController.findAccountByIdentifier(parsedId.value);
+        if (user?.email) {
+          const emailCheck = validateEmail(user.email);
+          if (emailCheck.valid) {
+            emailToSend = emailCheck.normalized;
+          }
+        }
+      }
+
+      if (emailToSend) {
+        try {
+          const { error } = await authClient.auth.resetPasswordForEmail(emailToSend, {
+            redirectTo: safeRedirectTo,
+          });
+          if (error) {
+            console.warn('[AuthController.requestPasswordReset] Supabase reset note:', error.message);
+          }
+        } catch (err: any) {
+          console.warn('[AuthController.requestPasswordReset] Supabase call error:', err?.message);
+        }
+      }
+
+      // Always return a uniform neutral response to prevent account enumeration
+      return res.status(200).json({
+        success: true,
+        message: GENERIC_RECOVERY_MSG,
+      });
+    } catch (err: any) {
+      console.error('[AuthController.requestPasswordReset] Error:', err?.message);
+      return res.status(500).json({
+        success: false,
+        error: 'Unable to process recovery request right now. Please try again later.',
+      });
+    }
+  }
+
+  /**
+   * Completes a Supabase recovery link reset by enforcing password policy
+   * and synchronizing the bcrypt hash + clearing forced-change flags.
+   */
+  public static async completeRecovery(req: AuthenticatedRequest, res: Response) {
+    try {
+      if (!req.user) {
+        return res.status(401).json({
+          success: false,
+          error: 'Recovery session is invalid or expired. Please request a new reset link.',
+        });
+      }
+
+      const { newPassword } = req.body || {};
+      const pwCheck = validatePassword(newPassword);
+      if (!pwCheck.valid) {
+        return res.status(400).json({ success: false, error: pwCheck.error });
+      }
+
+      const uid = req.user.id || req.user.uid;
+      const passwordHash = await PasswordService.hashPassword(newPassword);
+
+      await AuthController.persistPasswordHash(
+        uid,
+        req.user.username,
+        newPassword,
+        passwordHash,
+        { forceChange: false, syncSupabaseAuth: true }
+      );
+
+      clearSessionCookie(res);
+
+      return res.status(200).json({
+        success: true,
+        message: 'Your password has been updated. You can now sign in with your new password.',
+      });
+    } catch (err: any) {
+      console.error('[AuthController.completeRecovery] Error:', err?.message);
+      return res.status(500).json({
+        success: false,
+        error: 'Failed to finalize password reset. Please try again.',
+      });
+    }
+  }
+
+  /**
+   * Deprecated OTP code endpoint — intentionally disabled in favor of Supabase Auth email recovery links.
+   */
+  public static async resetPasswordWithCode(_req: Request, res: Response) {
+    return res.status(410).json({
+      success: false,
+      code: 'OTP_RESET_DISABLED',
+      error:
+        'Code-based password reset has been replaced with secure email recovery links. Please use Forgot password to receive a reset link.',
+    });
   }
 
   public static async resetPassword(req: AuthenticatedRequest, res: Response) {
     try {
       if (!req.user) {
-        return res.status(401).json({ error: 'Unauthorized.' });
-      }
-
-      const { targetUserId, newPassword } = req.body;
-      const uid = targetUserId;
-      if (!uid) {
-        return res.status(400).json({ error: 'Target user ID (uid) is required.' });
+        return res.status(401).json({ success: false, error: 'Unauthorized.' });
       }
 
       const resetterRole = req.user.role;
-      const isSuperAdmin = resetterRole === 'SUPER_ADMIN';
-      const isAdmin = resetterRole === 'ADMIN';
-
-      if (!isSuperAdmin && !isAdmin) {
-        return res.status(403).json({ error: 'Forbidden: You do not have permission to reset this user\'s password.' });
-      }
-
-      const generatedPass = newPassword || 'Sunshine123';
-
-      try {
-        await serverSupabase.auth.admin.updateUserById(uid, {
-          password: generatedPass
+      if (resetterRole !== 'SUPER_ADMIN' && resetterRole !== 'ADMIN' && resetterRole !== 'FOUNDER') {
+        return res.status(403).json({
+          success: false,
+          error: 'Forbidden: Only administrators can reset another user password.',
         });
-      } catch (e) {
-        // Fallback for offline mode
       }
 
-      try {
-        await serverSupabase.from('users').update({
-          must_change_password: false,
-          updated_at: new Date().toISOString()
-        }).eq('id', uid);
-      } catch (e) {
-        // Fallback
+      const { targetUserId, newPassword } = req.body || {};
+      const uid = String(targetUserId || '').trim();
+      if (!uid) {
+        return res.status(400).json({ success: false, error: 'Target user ID is required.' });
       }
+
+      let tempPassword = '';
+      if (newPassword) {
+        const pwCheck = validatePassword(newPassword);
+        if (!pwCheck.valid) {
+          return res.status(400).json({ success: false, error: pwCheck.error });
+        }
+        tempPassword = newPassword;
+      } else {
+        tempPassword = PasswordService.generateTemporaryPassword(12);
+      }
+
+      const passwordHash = await PasswordService.hashPassword(tempPassword);
+      await AuthController.persistPasswordHash(uid, undefined, tempPassword, passwordHash, {
+        forceChange: true,
+        syncSupabaseAuth: true,
+      });
 
       return res.status(200).json({
         success: true,
-        message: 'Password reset successfully.',
-        tempPassword: generatedPass,
-        mustChangePassword: true
+        message: 'Temporary password generated. User will be prompted to set a new password on sign-in.',
+        tempPassword,
+        mustChangePassword: true,
       });
     } catch (err: any) {
-      console.error('[AuthController.resetPassword] Error:', err);
-      return res.status(500).json({ error: err.message || 'Failed to reset password.' });
+      console.error('[AuthController.resetPassword] Error:', err?.message);
+      return res.status(500).json({
+        success: false,
+        error: 'Failed to reset user password.',
+      });
     }
   }
 
   public static async unlockAccount(req: AuthenticatedRequest, res: Response) {
     try {
       if (!req.user) {
-        return res.status(401).json({ error: 'Unauthorized.' });
+        return res.status(401).json({ success: false, error: 'Unauthorized.' });
       }
 
       const role = req.user.role;
-      if (role !== 'SUPER_ADMIN' && role !== 'ADMIN') {
-        return res.status(403).json({ error: 'Forbidden: Only administrators can unlock accounts.' });
-      }
-
-      const { targetUserId } = req.body;
-      const uid = targetUserId;
-      if (!uid) {
-        return res.status(400).json({ error: 'Target user ID is required.' });
-      }
-
-      try {
-        await serverSupabase.from('users').update({
-          is_locked: false,
-          status: 'ACTIVE',
-          updated_at: new Date().toISOString()
-        }).eq('id', uid);
-
-        await serverSupabase.auth.admin.updateUserById(uid, {
-          ban_duration: 'none'
+      if (role !== 'SUPER_ADMIN' && role !== 'ADMIN' && role !== 'FOUNDER') {
+        return res.status(403).json({
+          success: false,
+          error: 'Forbidden: Only administrators can unlock accounts.',
         });
-      } catch (e) {
-        // Fallback
       }
 
-      return res.status(200).json({
-        success: true,
-        message: 'Account unlocked successfully.'
-      });
-    } catch (err: any) {
-      console.error('[AuthController.unlockAccount] Error:', err);
-      return res.status(500).json({ error: err.message || 'Failed to unlock account.' });
-    }
-  }
-
-  public static async resolveStudent(req: Request, res: Response) {
-    try {
-      const identifier = String(req.query.identifier || req.body?.identifier || '').trim().toLowerCase();
-      if (!identifier) {
-        return res.status(400).json({ success: false, error: 'Identifier (roll number or mobile) is required.' });
+      const { targetUserId } = req.body || {};
+      const uid = String(targetUserId || '').trim();
+      if (!uid) {
+        return res.status(400).json({ success: false, error: 'Target user ID is required.' });
       }
 
-      const cleanPhone = identifier.replace(/\D/g, '');
-      const upperId = identifier.toUpperCase();
+      if (isServerSupabaseConfigured) {
+        try {
+          await serverSupabase
+            .from('users')
+            .update({
+              is_locked: false,
+              status: 'ACTIVE',
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', uid);
 
-      // 1. Check Supabase students by roll number, mobile, or email
-      try {
-        const studentFilter = [
-          `roll_no.ilike.${identifier}`,
-          `roll_no.ilike.${upperId}`,
-          `email.ilike.${identifier}`
-        ];
-        if (cleanPhone.length >= 7) {
-          studentFilter.push(`mobile.ilike.%${cleanPhone}%`, `parent_mobile.ilike.%${cleanPhone}%`);
-        }
-
-        const { data: student } = await serverSupabase
-          .from('students')
-          .select('id, name, roll_no, class, mobile, parent_mobile, email, user_id')
-          .or(studentFilter.join(','))
-          .maybeSingle();
-
-        if (student) {
-          return res.status(200).json({
-            success: true,
-            student: {
-              id: student.id,
-              name: student.name,
-              rollNo: student.roll_no,
-              class: student.class,
-              mobile: student.mobile,
-              parentMobile: student.parent_mobile,
-              email: student.email,
-              userId: student.user_id
-            }
-          });
-        }
-
-        // Check if identifier matches a username in users table
-        const { data: userProfile } = await serverSupabase
-          .from('users')
-          .select('id, username, email, phone, role, name')
-          .or(`username.ilike.${identifier},email.ilike.${identifier}`)
-          .maybeSingle();
-
-        if (userProfile) {
-          const { data: linkedStudent } = await serverSupabase
-            .from('students')
-            .select('id, name, roll_no, class, mobile, parent_mobile, email, user_id')
-            .or(`user_id.eq.${userProfile.id},email.ilike.${userProfile.email}`)
-            .maybeSingle();
-
-          if (linkedStudent) {
-            return res.status(200).json({
-              success: true,
-              student: {
-                id: linkedStudent.id,
-                name: linkedStudent.name,
-                rollNo: linkedStudent.roll_no,
-                class: linkedStudent.class,
-                mobile: linkedStudent.mobile,
-                parentMobile: linkedStudent.parent_mobile,
-                email: linkedStudent.email || userProfile.email,
-                userId: linkedStudent.user_id || userProfile.id
-              }
+          if (serverSupabase?.auth?.admin) {
+            await serverSupabase.auth.admin.updateUserById(uid, {
+              ban_duration: 'none',
             });
           }
-        }
-      } catch (e) {}
-
-      // 2. Check local database/in-memory adapter
-      try {
-        const studentDocs = await getDocs(collection(null, 'students'));
-        const found = studentDocs.docs.find((d: any) => {
-          const s = d.data();
-          const rNo = (s.rollNo || s.roll_no || '').toLowerCase();
-          const email = (s.email || '').toLowerCase();
-          const uName = (s.username || (s.name || '').toLowerCase().replace(/\s+/g, '')).toLowerCase();
-          const mob = (s.mobile || '').replace(/\D/g, '');
-          const pMob = (s.parentMobile || s.parent_mobile || '').replace(/\D/g, '');
-          return rNo === identifier || email === identifier || uName === identifier || (cleanPhone.length >= 7 && (mob === cleanPhone || pMob === cleanPhone));
-        });
-        if (found) {
-          const s = found.data();
-          return res.status(200).json({
-            success: true,
-            student: {
-              id: s.id,
-              name: s.name,
-              rollNo: s.rollNo || s.roll_no,
-              class: s.class,
-              mobile: s.mobile,
-              parentMobile: s.parentMobile,
-              email: s.email,
-              userId: s.userId
-            }
-          });
-        }
-      } catch (e) {}
-
-      // 3. Fallback to SEED_STUDENTS
-      const seedMatch = SEED_STUDENTS.find(s => {
-        const rNo = (s.rollNo || '').toLowerCase();
-        const email = (s.email || '').toLowerCase();
-        const uName = ((s as any).username || (s.name || '').toLowerCase().replace(/\s+/g, '')).toLowerCase();
-        const mob = (s.mobile || '').replace(/\D/g, '');
-        const pMob = (s.parentMobile || '').replace(/\D/g, '');
-        return rNo === identifier || email === identifier || uName === identifier || (cleanPhone.length >= 7 && (mob === cleanPhone || pMob === cleanPhone));
-      });
-
-      if (seedMatch) {
-        return res.status(200).json({
-          success: true,
-          student: {
-            id: seedMatch.id,
-            name: seedMatch.name,
-            rollNo: seedMatch.rollNo,
-            class: seedMatch.class,
-            mobile: seedMatch.mobile,
-            parentMobile: seedMatch.parentMobile,
-            email: seedMatch.email,
-            userId: seedMatch.userId
-          }
-        });
-      }
-
-      return res.status(404).json({ success: false, error: 'Student not found with this roll number, mobile, or username.' });
-    } catch (err: any) {
-      return res.status(500).json({ success: false, error: err.message || 'Failed to resolve student.' });
-    }
-  }
-
-  // In-memory verification code store for password resets (15-min TTL)
-  private static passwordResetTokens = new Map<string, {
-    code: string;
-    userId: string;
-    identifier: string;
-    name: string;
-    email?: string;
-    expiresAt: number;
-  }>();
-
-  public static async requestPasswordReset(req: Request, res: Response) {
-    try {
-      const { identifier } = req.body || {};
-      const cleanId = (identifier || '').trim().toLowerCase();
-
-      if (!cleanId) {
-        return res.status(400).json({ success: false, error: 'Roll number, email, or username is required.' });
-      }
-
-      // 1. Check in memoryStore.users
-      let matchedUser: any = memoryStore.users.find((u: any) =>
-        u.id?.toLowerCase() === cleanId ||
-        u.username?.toLowerCase() === cleanId ||
-        u.email?.toLowerCase() === cleanId ||
-        u.phone === cleanId
-      );
-
-      // 2. Check in SEED_USERS
-      if (!matchedUser) {
-        matchedUser = SEED_USERS.find(u =>
-          u.id?.toLowerCase() === cleanId ||
-          u.username?.toLowerCase() === cleanId ||
-          u.email?.toLowerCase() === cleanId ||
-          u.phone === cleanId
-        );
-      }
-
-      // 3. Check in SEED_STUDENTS
-      let matchedStudent: any = null;
-      if (!matchedUser) {
-        const cleanPhone = cleanId.replace(/\D/g, '');
-        matchedStudent = SEED_STUDENTS.find(s =>
-          (s.rollNo || '').toLowerCase() === cleanId ||
-          (s.email || '').toLowerCase() === cleanId ||
-          s.id?.toLowerCase() === cleanId ||
-          (cleanPhone.length >= 7 && (s.mobile === cleanPhone || s.parentMobile === cleanPhone))
-        );
-
-        if (matchedStudent) {
-          matchedUser = {
-            id: matchedStudent.userId || matchedStudent.id,
-            name: matchedStudent.name,
-            username: matchedStudent.rollNo,
-            email: matchedStudent.email,
-            phone: matchedStudent.mobile
-          };
+        } catch (e: any) {
+          console.warn('[AuthController.unlockAccount] Supabase update note:', e?.message);
         }
       }
 
-      // 4. Check in Supabase users if configured
-      if (!matchedUser) {
-        try {
-          const { data: dbUser } = await serverSupabase
-            .from('users')
-            .select('*')
-            .or(`username.ilike.${cleanId},email.ilike.${cleanId},phone.eq.${cleanId}`)
-            .maybeSingle();
-          if (dbUser) {
-            matchedUser = dbUser;
-          }
-        } catch {}
+      // Clear any in-memory rate-limit lockouts matching this account
+      for (const key of AuthController.loginAttempts.keys()) {
+        if (key.endsWith(`:${uid.toLowerCase()}`)) {
+          AuthController.loginAttempts.delete(key);
+        }
       }
-
-      // 5. Check in Supabase students if configured
-      if (!matchedUser) {
-        try {
-          const { data: dbStudent } = await serverSupabase
-            .from('students')
-            .select('*')
-            .or(`roll_no.ilike.${cleanId},email.ilike.${cleanId},mobile.eq.${cleanId}`)
-            .maybeSingle();
-          if (dbStudent) {
-            matchedUser = {
-              id: dbStudent.user_id || dbStudent.id,
-              name: dbStudent.name,
-              username: dbStudent.roll_no,
-              email: dbStudent.email,
-              phone: dbStudent.mobile
-            };
-          }
-        } catch {}
-      }
-
-      if (!matchedUser) {
-        return res.status(404).json({
-          success: false,
-          error: 'No account found matching this roll number, mobile, or email.'
-        });
-      }
-
-      // Generate a secure 6-digit numeric verification code
-      const resetCode = Math.floor(100000 + Math.random() * 900000).toString();
-      const expiresAt = Date.now() + 15 * 60 * 1000; // 15 minutes
-
-      const targetId = matchedUser.id || matchedUser.uid;
-      const record = {
-        code: resetCode,
-        userId: targetId,
-        identifier: cleanId,
-        name: matchedUser.name || 'User',
-        email: matchedUser.email,
-        expiresAt
-      };
-
-      // Store indexed by cleanId, targetId, and email/username
-      AuthController.passwordResetTokens.set(cleanId, record);
-      AuthController.passwordResetTokens.set(targetId.toLowerCase(), record);
-      if (matchedUser.email) {
-        AuthController.passwordResetTokens.set(matchedUser.email.toLowerCase(), record);
-      }
-      if (matchedUser.username) {
-        AuthController.passwordResetTokens.set(matchedUser.username.toLowerCase(), record);
-      }
-
-      console.log(`[AuthController.requestPasswordReset] Generated code ${resetCode} for ${matchedUser.name} (${cleanId}). Expires in 15 minutes.`);
 
       return res.status(200).json({
         success: true,
-        message: `A 6-digit verification code has been issued for ${matchedUser.name}.`,
-        name: matchedUser.name,
-        code: resetCode // Included for immediate dev/test execution
+        message: 'Account unlocked successfully.',
       });
     } catch (err: any) {
-      console.error('[AuthController.requestPasswordReset] Error:', err);
-      return res.status(500).json({ success: false, error: err.message || 'Failed to generate reset code.' });
+      console.error('[AuthController.unlockAccount] Error:', err?.message);
+      return res.status(500).json({
+        success: false,
+        error: 'Failed to unlock account.',
+      });
     }
   }
 
-  public static async resetPasswordWithCode(req: Request, res: Response) {
+  /**
+   * Minimal internal student resolver (never exposes email/mobile publicly to prevent data scraping).
+   */
+  public static async resolveStudent(req: Request, res: Response) {
     try {
-      const { identifier, code, newPassword } = req.body || {};
-      const cleanId = (identifier || '').trim().toLowerCase();
-      const cleanCode = (code || '').trim();
-
-      if (!cleanId || !cleanCode || !newPassword) {
-        return res.status(400).json({
-          success: false,
-          error: 'Roll number/email, 6-digit reset code, and new password are required.'
-        });
+      const rawIdentifier = String(req.query.identifier || req.body?.identifier || '').trim();
+      const parsedId = validateLoginIdentifier(rawIdentifier);
+      if (!parsedId.valid) {
+        return res.status(400).json({ success: false, error: 'Valid identifier is required.' });
       }
 
-      const record = AuthController.passwordResetTokens.get(cleanId);
-      if (!record || Date.now() > record.expiresAt) {
-        return res.status(400).json({
-          success: false,
-          error: 'Verification code has expired or is invalid. Please request a new code.'
-        });
+      const { user } = await AuthController.findAccountByIdentifier(parsedId.value);
+      if (!user) {
+        return res.status(404).json({ success: false, error: 'Account not found.' });
       }
-
-      if (record.code !== cleanCode) {
-        return res.status(400).json({
-          success: false,
-          error: 'Incorrect verification code. Please check and try again.'
-        });
-      }
-
-      const trimmedNew = newPassword.trim();
-      const hasMinLength = trimmedNew.length >= 6;
-      const hasLetter = /[A-Za-z]/.test(trimmedNew);
-      const hasNumber = /[0-9]/.test(trimmedNew);
-
-      if (!hasMinLength || !hasLetter || !hasNumber) {
-        return res.status(400).json({
-          success: false,
-          error: 'Password must be at least 6 characters long and contain both letters and numbers.'
-        });
-      }
-
-      const passwordHash = await PasswordService.hashPassword(trimmedNew);
-      const targetUserId = record.userId;
-
-      // 1. Update memoryStore.users
-      const memUser = memoryStore.users.find((u: any) => u.id === targetUserId || u.username?.toLowerCase() === cleanId);
-      if (memUser) {
-        memUser.password = trimmedNew;
-        memUser.passwordHash = passwordHash;
-        memUser.forcePasswordChange = false;
-        memUser.mustChangePassword = false;
-      }
-
-      // 2. Update SEED_USERS and SEED_STUDENTS
-      const sUser = SEED_USERS.find(u => u.id === targetUserId || u.username?.toLowerCase() === cleanId);
-      if (sUser) {
-        sUser.password = trimmedNew;
-        sUser.passwordHash = passwordHash;
-        sUser.forcePasswordChange = false;
-        sUser.mustChangePassword = false;
-      }
-
-      const sStudent = SEED_STUDENTS.find(s => s.userId === targetUserId || s.id === targetUserId || s.rollNo?.toLowerCase() === cleanId);
-      if (sStudent) {
-        (sStudent as any).password = trimmedNew;
-        (sStudent as any).passwordHash = passwordHash;
-        (sStudent as any).forcePasswordChange = false;
-      }
-
-      // 3. Update Supabase users table
-      try {
-        await serverSupabase
-          .from('users')
-          .update({
-            password_hash: passwordHash,
-            force_password_change: false,
-            must_change_password: false,
-            updated_at: new Date().toISOString()
-          })
-          .eq('id', targetUserId);
-      } catch (e: any) {
-        console.warn('[AuthController.resetPasswordWithCode] Supabase table update note:', e.message);
-      }
-
-      // 4. Update Supabase Auth admin if available
-      try {
-        if (serverSupabase?.auth?.admin) {
-          await serverSupabase.auth.admin.updateUserById(targetUserId, {
-            password: trimmedNew
-          });
-        }
-      } catch (e: any) {
-        console.warn('[AuthController.resetPasswordWithCode] Supabase Auth update note:', e.message);
-      }
-
-      // Clear the used token
-      AuthController.passwordResetTokens.delete(cleanId);
-      AuthController.passwordResetTokens.delete(targetUserId.toLowerCase());
 
       return res.status(200).json({
         success: true,
-        message: 'Password reset successfully. You can now log in with your new password.'
+        exists: true,
+        identifierKind: parsedId.kind,
       });
     } catch (err: any) {
-      console.error('[AuthController.resetPasswordWithCode] Error:', err);
-      return res.status(500).json({ success: false, error: err.message || 'Failed to reset password.' });
+      return res.status(500).json({ success: false, error: 'Failed to verify identifier.' });
     }
   }
 }
