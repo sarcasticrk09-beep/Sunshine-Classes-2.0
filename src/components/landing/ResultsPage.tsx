@@ -115,14 +115,30 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
     });
   }, [toppers]);
 
-  const availableYears = useMemo(() => {
-    const years = new Set<string>();
+  const { availableYears, yearCounts } = useMemo(() => {
+    const counts = new Map<string, number>();
     activeToppers.forEach(t => {
-      const y = t.academicYear || t.year;
-      if (y) years.add(y);
+      const y = String(t.academicYear || t.year || '').trim();
+      if (y) {
+        counts.set(y, (counts.get(y) || 0) + 1);
+      }
     });
-    return Array.from(years).sort().reverse();
+    const getSortYear = (label: string) => {
+      const matches = label.match(/\d{4}/g);
+      return matches && matches.length > 0 ? parseInt(matches[matches.length - 1], 10) || 0 : 0;
+    };
+    const years = Array.from(counts.keys()).sort((a, b) => {
+      const diff = getSortYear(b) - getSortYear(a);
+      return diff !== 0 ? diff : b.localeCompare(a);
+    });
+    return { availableYears: years, yearCounts: counts };
   }, [activeToppers]);
+
+  useEffect(() => {
+    if (selectedYear !== 'ALL' && !availableYears.includes(selectedYear)) {
+      setSelectedYear('ALL');
+    }
+  }, [availableYears, selectedYear]);
 
   const availableClasses = useMemo(() => {
     const classes = new Set<string>();
@@ -136,7 +152,8 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
   const filteredToppers = useMemo(() => {
     const query = searchQuery.toLowerCase().trim();
     return activeToppers.filter(top => {
-      const yearMatch = selectedYear === 'ALL' || (top.academicYear || top.year) === selectedYear;
+      const yr = String(top.academicYear || top.year || '').trim();
+      const yearMatch = selectedYear === 'ALL' || yr === selectedYear;
       const classMatch = selectedClass === 'ALL' || (top.studentClass || top.class) === selectedClass;
       const searchMatch = !query || top.name.toLowerCase().includes(query);
       return yearMatch && classMatch && searchMatch;
@@ -224,31 +241,42 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
             <button
               id="chip-filter-year-all"
               type="button"
+              aria-pressed={selectedYear === 'ALL'}
               onClick={() => setSelectedYear('ALL')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer min-h-[34px] ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer min-h-[34px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
                 selectedYear === 'ALL'
                   ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              All Years
+              <span>All Years</span>
+              <span className="tabular-nums text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                {activeToppers.length}
+              </span>
             </button>
 
-            {availableYears.map(yr => (
-              <button
-                key={`chip-year-${yr}`}
-                id={`chip-filter-year-${yr.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
-                type="button"
-                onClick={() => setSelectedYear(yr)}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors duration-150 tabular-nums whitespace-nowrap shrink-0 cursor-pointer min-h-[34px] ${
-                  selectedYear === yr
-                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                {yr}
-              </button>
-            ))}
+            {availableYears.map(yr => {
+              const count = yearCounts.get(yr) || 0;
+              return (
+                <button
+                  key={`chip-year-${yr}`}
+                  id={`chip-filter-year-${yr.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
+                  type="button"
+                  aria-pressed={selectedYear === yr}
+                  onClick={() => setSelectedYear(yr)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors duration-150 tabular-nums whitespace-nowrap shrink-0 cursor-pointer min-h-[34px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
+                    selectedYear === yr
+                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <span>{yr}</span>
+                  <span className="tabular-nums text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
           {/* Optional Class Selector (only rendered when multiple classes exist) */}

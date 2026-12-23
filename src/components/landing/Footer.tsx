@@ -11,7 +11,8 @@ import {
   ShoppingBag, 
   Award, 
   LogIn, 
-  ExternalLink 
+  ExternalLink,
+  ArrowUpRight
 } from 'lucide-react';
 import { WhatsAppIcon } from '../WhatsAppIcon';
 import SunshineLogo from '../SunshineLogo';
@@ -316,8 +317,27 @@ export const Footer: React.FC<FooterProps> = ({ setActiveSection }) => {
 
         {/* Bottom Copyright & Disclaimer */}
         <div className="pt-8 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] text-slate-500 text-center sm:text-left">
-          <div>
-            © {new Date().getFullYear()} Sunshine Classes Pihani. All Rights Reserved.
+          <div className="flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2">
+            <span>© {new Date().getFullYear()} Sunshine Classes Pihani. All Rights Reserved.</span>
+            <span className="hidden sm:inline text-slate-700" aria-hidden="true">·</span>
+            <span>
+              Designed and built by{' '}
+              <a
+                id="link-footer-builder-credit"
+                href="https://www.linkedin.com/in/rajeev-kumar-verma-2110a21b7/"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Designed and built by Rajeev Kr. Verma (opens LinkedIn in a new tab)"
+                className="group inline-flex items-center gap-0.5 font-medium text-slate-400 hover:text-amber-400 transition-colors duration-150 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 rounded-sm"
+              >
+                <span>Rajeev Kr. Verma</span>
+                <ArrowUpRight
+                  size={11}
+                  aria-hidden="true"
+                  className="shrink-0 transition-transform duration-150 group-hover:translate-x-[1px] group-hover:-translate-y-[1px] motion-reduce:transform-none"
+                />
+              </a>
+            </span>
           </div>
           <div className="flex items-center gap-4">
             <button

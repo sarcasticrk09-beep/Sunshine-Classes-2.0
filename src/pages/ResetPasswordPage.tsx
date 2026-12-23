@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, X } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { useAuth } from '../auth/useAuth';
@@ -11,7 +11,21 @@ type RecoveryViewState = 'verifying' | 'ready' | 'invalid' | 'success';
 
 export const ResetPasswordPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { completePasswordRecovery, isPasswordRecovery, clearPasswordRecovery } = useAuth();
+
+  const isStudentPath = location.pathname.includes('/student/');
+  const isAdminPath = location.pathname.includes('/admin/');
+  const forgotRoute = isStudentPath
+    ? '/student/forgot-password'
+    : isAdminPath
+    ? '/admin/forgot-password'
+    : '/forgot-password';
+  const currentResetPath = isStudentPath
+    ? '/student/reset-password'
+    : isAdminPath
+    ? '/admin/reset-password'
+    : '/reset-password';
 
   const [viewState, setViewState] = useState<RecoveryViewState>('verifying');
   const [newPassword, setNewPassword] = useState('');
@@ -119,7 +133,7 @@ export const ResetPasswordPage: React.FC = () => {
       await completePasswordRecovery(newPassword);
       setViewState('success');
       if (typeof window !== 'undefined' && (window.location.hash || window.location.search)) {
-        window.history.replaceState({}, document.title, '/reset-password');
+        window.history.replaceState({}, document.title, currentResetPath);
       }
     } catch (err: any) {
       setError(err?.message || 'Unable to reset your password. Please request a fresh recovery link.');
@@ -195,24 +209,37 @@ export const ResetPasswordPage: React.FC = () => {
               type="button"
               onClick={() => {
                 clearPasswordRecovery();
-                navigate('/forgot-password');
+                navigate(forgotRoute);
               }}
               className="w-full py-2.5 px-4 rounded-lg bg-brand-blue hover:bg-brand-blue-hover text-white text-sm font-medium transition-colors cursor-pointer"
             >
               Request a new recovery link
             </button>
 
-            <button
-              id="btn-invalid-back-login"
-              type="button"
-              onClick={() => {
-                clearPasswordRecovery();
-                navigate('/login');
-              }}
-              className="w-full py-2.5 px-4 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-medium transition-colors cursor-pointer"
-            >
-              Back to sign in
-            </button>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                id="btn-invalid-student-login"
+                type="button"
+                onClick={() => {
+                  clearPasswordRecovery();
+                  navigate('/student/login');
+                }}
+                className="w-full py-2.5 px-3 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium transition-colors cursor-pointer"
+              >
+                Student Sign In
+              </button>
+              <button
+                id="btn-invalid-admin-login"
+                type="button"
+                onClick={() => {
+                  clearPasswordRecovery();
+                  navigate('/admin/login');
+                }}
+                className="w-full py-2.5 px-3 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium transition-colors cursor-pointer"
+              >
+                Admin / Staff Sign In
+              </button>
+            </div>
           </div>
         )}
 
@@ -315,14 +342,38 @@ export const ResetPasswordPage: React.FC = () => {
               <span>Your account is ready. Please sign in with your new password.</span>
             </div>
 
-            <button
-              id="btn-reset-go-login"
-              type="button"
-              onClick={() => navigate('/login')}
-              className="w-full py-2.5 px-4 rounded-lg bg-brand-blue hover:bg-brand-blue-hover text-white text-sm font-medium transition-colors cursor-pointer"
-            >
-              Go to sign in
-            </button>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                id="btn-reset-go-student-login"
+                type="button"
+                onClick={() => {
+                  clearPasswordRecovery();
+                  navigate('/student/login');
+                }}
+                className={`w-full py-2.5 px-4 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+                  isAdminPath
+                    ? 'border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    : 'bg-brand-blue hover:bg-brand-blue-hover text-white'
+                }`}
+              >
+                Student Sign In
+              </button>
+              <button
+                id="btn-reset-go-admin-login"
+                type="button"
+                onClick={() => {
+                  clearPasswordRecovery();
+                  navigate('/admin/login');
+                }}
+                className={`w-full py-2.5 px-4 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+                  isAdminPath
+                    ? 'bg-brand-blue hover:bg-brand-blue-hover text-white'
+                    : 'border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                }`}
+              >
+                Admin / Staff Sign In
+              </button>
+            </div>
           </div>
         )}
       </div>

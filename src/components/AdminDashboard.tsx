@@ -896,39 +896,7 @@ export default function AdminDashboard({
     }
   };
 
-  const [isSyncingPasswords, setIsSyncingPasswords] = useState(false);
-  const [syncPasswordResult, setSyncPasswordResult] = useState<string | null>(null);
 
-  const handleSyncAllPasswords = async () => {
-    if (!window.confirm("Synchronize all account credentials to 'Sunshine123' across Supabase Auth and database?")) {
-      return;
-    }
-    setIsSyncingPasswords(true);
-    setSyncPasswordResult(null);
-    try {
-      const token = sessionStorage.getItem('sunshine_access_token') || localStorage.getItem('sunshine_access_token');
-      const response = await fetch('/api/admin/sync-passwords', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-        }
-      });
-      const data = await response.json();
-      if (response.ok && data.success) {
-        const msg = `Successfully synced ${data.updatedAuthCount} accounts in Supabase Auth & ${data.updatedDbCount} in database to Sunshine123!`;
-        setSyncPasswordResult(msg);
-        alert(msg);
-      } else {
-        alert(`Sync failed: ${data.message || data.error || 'Server error'}`);
-      }
-    } catch (err: any) {
-      console.error("Password sync error:", err);
-      alert(`Sync error: ${err.message || err}`);
-    } finally {
-      setIsSyncingPasswords(false);
-    }
-  };
 
   const addSheetsLog = (msg: string) => {
     const timestamp = new Date().toLocaleTimeString();
@@ -15967,17 +15935,7 @@ ${data.log}`
                       <Download size={14} /> Export Credentials CSV
                     </button>
 
-                    <button
-                      type="button"
-                      id="btn-sync-all-passwords"
-                      disabled={isSyncingPasswords}
-                      onClick={handleSyncAllPasswords}
-                      className="flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-950 px-3.5 py-2 text-xs font-bold transition-all cursor-pointer shadow-2xs disabled:opacity-50"
-                      title="Sync all accounts across Supabase Auth and Database to Sunshine123"
-                    >
-                      <RefreshCw size={14} className={isSyncingPasswords ? "animate-spin" : ""} />
-                      {isSyncingPasswords ? 'Syncing...' : 'Sync All Passwords to Sunshine123'}
-                    </button>
+
                     <div className="relative w-full sm:w-64">
                       <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                         <Search size={14} />

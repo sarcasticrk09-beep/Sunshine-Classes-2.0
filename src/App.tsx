@@ -107,6 +107,7 @@ import SunshineLogo from './components/SunshineLogo';
 import { useAuth } from './auth/useAuth';
 import { Login } from './pages/Login';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
+import { validatePassword } from './utils/authValidation';
 import { ForcePasswordChange } from './components/ForcePasswordChange';
 import { UserProfileSecurityModal } from './components/UserProfileSecurityModal';
 import { MailSimulatorWidget } from './components/MailSimulatorWidget';
@@ -329,13 +330,23 @@ export default function App() {
   }, [theme]);
 
   // Authentication & View states
-  const { currentUser, login, logout, isPasswordRecovery } = useAuth();
+  const { currentUser, login, logout, isPasswordRecovery, changePassword } = useAuth();
   const [showUserProfileModal, setShowUserProfileModal] = useState(false);
 
   // Redirect if logged in and trying to access auth pages (never interrupt recovery flow)
   useEffect(() => {
-    if (isPasswordRecovery || currentPath === '/reset-password') return;
-    if (currentUser && (currentPath === '/login' || currentPath === '/forgot-password' || currentPath === '/student/login' || currentPath === '/admin/login')) {
+    if (isPasswordRecovery || currentPath.endsWith('/reset-password')) return;
+    const isAuthPage = [
+      '/login',
+      '/login/student',
+      '/login/admin',
+      '/student/login',
+      '/admin/login',
+      '/forgot-password',
+      '/student/forgot-password',
+      '/admin/forgot-password',
+    ].includes(currentPath);
+    if (currentUser && isAuthPage) {
       if (currentUser.role === 'STUDENT') {
         navigate('/student/dashboard');
       } else if (currentUser.role === 'ADMIN' || currentUser.role === 'SUPER_ADMIN') {
@@ -348,7 +359,7 @@ export default function App() {
         navigate('/');
       }
     }
-  }, [currentUser, currentPath, navigate]);
+  }, [currentUser, currentPath, isPasswordRecovery, navigate]);
   const [rememberMe, setRememberMe] = useState(() => {
     return localStorage.getItem('sunshine_remember_me') === 'true';
   });
@@ -4178,7 +4189,11 @@ Sunshine Classes`;
           <Route path="/student/login" element={<Login onBackToWebsite={() => navigate('/')} />} />
           <Route path="/admin/login" element={<Login onBackToWebsite={() => navigate('/')} />} />
           <Route path="/forgot-password" element={<Login initialMode="forgot-password" onBackToWebsite={() => navigate('/')} />} />
+          <Route path="/student/forgot-password" element={<Login initialMode="forgot-password" onBackToWebsite={() => navigate('/')} />} />
+          <Route path="/admin/forgot-password" element={<Login initialMode="forgot-password" onBackToWebsite={() => navigate('/')} />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="/student/reset-password" element={<ResetPasswordPage />} />
+          <Route path="/admin/reset-password" element={<ResetPasswordPage />} />
 
           {/* Authenticated Dashboard Routes */}
           <Route
@@ -4502,9 +4517,10 @@ Sunshine Classes`;
                 const trimmedNew = changePasswordNew.trim();
                 const trimmedConfirm = changePasswordConfirm.trim();
 
-                // 1. Enforce password complexity
-                if (trimmedNew.length < 6) {
-                  alert('Your new password must be at least 6 characters long for secure authentication.');
+                // Enforce shared 8+ character strong password policy
+                const pwCheck = validatePassword(trimmedNew);
+                if (!pwCheck.valid) {
+                  alert(pwCheck.error || 'Choose a stronger password.');
                   return;
                 }
 
@@ -4514,34 +4530,16 @@ Sunshine Classes`;
                 }
 
                 try {
-                  const token = getCachedIdToken();
-                  const response = await fetch('/api/auth/change-password', {
-                    method: 'POST',
-                    headers: {
-                      'Content-Type': 'application/json',
-                      'Authorization': `Bearer ${token}`
-                    },
-                    body: JSON.stringify({
-                      currentPassword: trimmedCurrent,
-                      newPassword: trimmedNew
-                    })
-                  });
-
-                  const resData = await response.json();
-                  if (!response.ok || !resData.success) {
-                    alert(`❌ Failed to update password: ${resData.message || resData.error || 'Current password incorrect'}`);
-                    return;
-                  }
-
+                  await changePassword(trimmedCurrent, trimmedNew);
                   handleUpdateUserPassword(currentUser.id, trimmedNew);
 
-                  alert('🎉 Password changed successfully! Please sign in again with your new credentials.');
-                  
+                  alert('Password changed successfully! Please sign in again with your new credentials.');
+
                   setShowChangePasswordModal(false);
                   handleLogout();
                 } catch (err: any) {
                   console.error("Password update failed:", err);
-                  alert(`❌ Failed to update password.\nError: ${err.message || err}`);
+                  alert(`Failed to update password: ${err.message || err}`);
                 }
               }}
               className="space-y-4"

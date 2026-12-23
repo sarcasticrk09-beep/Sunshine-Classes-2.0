@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { createClient } from '@supabase/supabase-js';
 import {
   SEED_USERS,
@@ -99,9 +100,10 @@ export function getAdminAuth() {
     },
     async createUser(params: { email: string; password?: string; displayName?: string; emailVerified?: boolean }) {
       try {
+        const strongFallback = `Sc!${crypto.randomBytes(6).toString('hex')}A9`;
         const { data, error } = await serverSupabase.auth.admin.createUser({
           email: params.email,
-          password: params.password || 'Sunshine@123',
+          password: params.password || strongFallback,
           user_metadata: { name: params.displayName },
           email_confirm: true
         });

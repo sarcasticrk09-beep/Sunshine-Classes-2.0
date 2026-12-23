@@ -7,7 +7,7 @@ import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
-import nodemailer from "nodemailer";
+import { EmailService, getSmtpStatus, isValidEmailAddress } from "./src/server/notifications/EmailService";
 import helmet from "helmet";
 import compression from "compression";
 import cors from "cors";
@@ -909,7 +909,6 @@ async function startServer() {
           feeRecords: [],
           auditLog: null,
           email: matchedAdmission?.email || matchedStudent?.email || `${matchedEnrollmentId}@sunshineclasses.net`,
-          defaultPass: "Sunshine123",
           message: "Your application is already registered."
         });
       }
@@ -1257,8 +1256,8 @@ async function startServer() {
         updatedAt: new Date().toISOString()
       };
 
-      const defaultPass = "sunshine123";
-      const hashedPassword = simpleSecureHash(defaultPass);
+      const defaultPass = PasswordService.generateTemporaryPassword(12);
+      const hashedPassword = await PasswordService.hashPassword(defaultPass);
       const newUser = {
         id: userId,
         username: generatedUsername,
@@ -1266,7 +1265,10 @@ async function startServer() {
         email: finalEmail,
         role: 'STUDENT',
         phone: sMobile,
-        password: hashedPassword,
+        password_hash: hashedPassword,
+        passwordHash: hashedPassword,
+        force_password_change: true,
+        must_change_password: true,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
       };
@@ -1462,7 +1464,7 @@ async function startServer() {
         counter++;
       }
 
-      const defaultPass = "Sunshine123";
+      const defaultPass = PasswordService.generateTemporaryPassword(12);
       const hashedPassword = simpleSecureHash(defaultPass);
       const passwordHash = await PasswordService.hashPassword(defaultPass);
       const finalEmail = (targetAdm.email && targetAdm.email.includes('@')) 
@@ -1879,7 +1881,7 @@ async function startServer() {
         counter++;
       }
       const finalEmail = (email && email.trim()) ? email.trim() : `${generatedUsername}@sunshineclasses.net`;
-      const defaultPass = "sunshine123";
+      const defaultPass = PasswordService.generateTemporaryPassword(12);
 
       // Supabase Auth Admin account creation
       let authUserId: string;
@@ -2307,7 +2309,7 @@ async function startServer() {
       const teacherId = `t-${Date.now()}`;
       const userId = `u-tea-${Date.now()}`;
       const finalEmail = email?.trim() || `${username}@sunshineclasses.net`;
-      const passToUse = password || "Sunshine123";
+      const passToUse = password || PasswordService.generateTemporaryPassword(12);
       const hashedPassword = simpleSecureHash(passToUse);
       const passwordHash = await PasswordService.hashPassword(passToUse);
 
@@ -2395,7 +2397,7 @@ async function startServer() {
       const adminId = `a-${Date.now()}`;
       const userId = `u-adm-${Date.now()}`;
       const finalEmail = email?.trim() || `${username}@sunshineclasses.net`;
-      const passToUse = password || "Sunshine123";
+      const passToUse = password || PasswordService.generateTemporaryPassword(12);
       const hashedPassword = simpleSecureHash(passToUse);
       const passwordHash = await PasswordService.hashPassword(passToUse);
 
@@ -2473,7 +2475,7 @@ async function startServer() {
       const receptionId = `rec-${Date.now()}`;
       const userId = `u-rec-${Date.now()}`;
       const finalEmail = email?.trim() || `${username}@sunshineclasses.net`;
-      const passToUse = password || "Sunshine123";
+      const passToUse = password || PasswordService.generateTemporaryPassword(12);
       const hashedPassword = simpleSecureHash(passToUse);
       const passwordHash = await PasswordService.hashPassword(passToUse);
 
@@ -3153,91 +3155,13 @@ async function startServer() {
     }
   });
 
-  // 7. Universal Password Sync to Supabase Auth & PostgreSQL
-  app.post("/api/admin/sync-passwords", authMiddleware, roleMiddleware(['FOUNDER', 'CO_FOUNDER', 'SUPER_ADMIN', 'ADMIN']), async (req: AuthenticatedRequest, res) => {
-    try {
-      const TARGET_PASSWORD = "Sunshine123";
-      const passwordHash = await PasswordService.hashPassword(TARGET_PASSWORD);
-      let updatedAuthCount = 0;
-      let provisionedAuthCount = 0;
-      let updatedDbCount = 0;
-
-      // Update Supabase Auth users
-      try {
-        const { data: userListRes } = await serverSupabase.auth.admin.listUsers({ perPage: 1000 });
-        const authUsers = userListRes?.users || [];
-
-        for (const u of authUsers) {
-          try {
-            const { error: updateErr } = await serverSupabase.auth.admin.updateUserById(u.id, {
-              password: TARGET_PASSWORD
-            });
-            if (!updateErr) updatedAuthCount++;
-          } catch {}
-        }
-
-        // Provision missing seed users into Auth
-        for (const seed of SEED_USERS) {
-          const alreadyInAuth = authUsers.some(
-            u => u.email?.toLowerCase() === seed.email.toLowerCase()
-          );
-          if (!alreadyInAuth && seed.email) {
-            try {
-              const { error: createErr } = await serverSupabase.auth.admin.createUser({
-                email: seed.email,
-                password: TARGET_PASSWORD,
-                email_confirm: true,
-                user_metadata: {
-                  name: seed.name,
-                  username: seed.username,
-                  role: seed.role
-                }
-              });
-              if (!createErr) provisionedAuthCount++;
-            } catch {}
-          }
-        }
-      } catch (authErr: any) {
-        console.warn("[Admin Sync Passwords] Supabase Auth update warning:", authErr.message);
-      }
-
-      // Update public.users in Supabase PostgreSQL
-      try {
-        const { data: dbUsers } = await serverSupabase.from('users').select('id, email, username');
-        if (dbUsers && dbUsers.length > 0) {
-          for (const u of dbUsers) {
-            try {
-              await serverSupabase.from('users').update({
-                password_hash: passwordHash,
-                must_change_password: false,
-                updated_at: new Date().toISOString()
-              }).eq('id', u.id);
-              updatedDbCount++;
-            } catch {}
-          }
-        }
-      } catch (pgErr: any) {
-        console.warn("[Admin Sync Passwords] PostgreSQL update warning:", pgErr.message);
-      }
-
-      AuditLogger.log(
-        "PASSWORD_SYNC",
-        req.user?.username || "Admin",
-        `Synchronized ${updatedAuthCount} Supabase Auth users and ${updatedDbCount} database rows to ${TARGET_PASSWORD}`
-      );
-
-      return res.status(200).json({
-        success: true,
-        message: `Successfully synchronized passwords to ${TARGET_PASSWORD}`,
-        updatedAuthCount,
-        provisionedAuthCount,
-        updatedDbCount,
-        targetPassword: TARGET_PASSWORD
-      });
-    } catch (err: any) {
-      console.error("[Admin Sync Passwords Error]:", err);
-      return res.status(500).json({ error: err.message || "Failed to synchronize passwords" });
-    }
+  // 7. Mass weak-password sync intentionally disabled for account security
+  app.post("/api/admin/sync-passwords", authMiddleware, roleMiddleware(['FOUNDER', 'CO_FOUNDER', 'SUPER_ADMIN', 'ADMIN']), async (_req: AuthenticatedRequest, res) => {
+    return res.status(410).json({
+      success: false,
+      code: 'MASS_RESET_DISABLED',
+      error: 'Bulk resetting all accounts to a shared default password is disabled. Use individual password reset or the email recovery link flow instead.'
+    });
   });
 
   // --- End of Secure Pure Express + JWT Authentication Routes ---
@@ -3474,7 +3398,7 @@ I am your digital Academic Assistant. I can help you with:
 How can I help you towards your academic success today? Feel free to ask!`;
   }
 
-  // 1.5 Real email sender API (Nodemailer with SMTP and Ethereal demo fallback)
+  // 1.5 Real email sender API (Brevo SMTP via EmailService with optional dev Ethereal fallback)
   app.post("/api/send-email", authMiddleware, roleMiddleware(['FOUNDER', 'CO_FOUNDER', 'SUPER_ADMIN', 'ADMIN', 'RECEPTIONIST', 'TEACHER']), async (req: AuthenticatedRequest, res) => {
     const {
       type,
@@ -3489,187 +3413,147 @@ How can I help you towards your academic success today? Feel free to ask!`;
       date,
       receivedBy,
       customSubject,
-      customHtml
-    } = req.body;
+      customHtml,
+      attachments
+    } = req.body || {};
 
-    if (!to) {
-      return res.status(400).json({ error: "Recipient email is required" });
+    if (!isValidEmailAddress(to)) {
+      return res.status(400).json({ error: "A valid recipient email address is required." });
     }
 
     try {
-      let transporter;
-      let from = process.env.SMTP_FROM || "Sunshine Classes <no-reply@sunshineclasses.com>";
-      let isEthereal = false;
-
-      if (process.env.SMTP_USER && process.env.SMTP_PASS) {
-        transporter = nodemailer.createTransport({
-          host: process.env.SMTP_HOST || "smtp.gmail.com",
-          port: parseInt(process.env.SMTP_PORT || "587"),
-          secure: process.env.SMTP_PORT === "465",
-          auth: {
-            user: process.env.SMTP_USER,
-            pass: process.env.SMTP_PASS,
-          },
-        });
-      } else {
-        console.warn("SMTP_USER and SMTP_PASS are not configured. Creating Ethereal Test account for real SMTP email demo...");
-        isEthereal = true;
-        const testAccount = await nodemailer.createTestAccount();
-        transporter = nodemailer.createTransport({
-          host: "smtp.ethereal.email",
-          port: 587,
-          secure: false,
-          auth: {
-            user: testAccount.user,
-            pass: testAccount.pass,
-          },
-        });
-        from = `"Sunshine Classes (Demo)" <${testAccount.user}>`;
-      }
-
-      let subject = customSubject || "";
-      let htmlContent = customHtml || "";
+      let subject = typeof customSubject === 'string' ? customSubject : '';
+      let htmlContent = typeof customHtml === 'string' ? customHtml : '';
 
       if (type === "receipt") {
-        if (!subject) subject = `🧾 Fee Receipt - ${receiptId} - Sunshine Classes`;
-        if (!htmlContent) htmlContent = `
-          <div style="font-family: sans-serif; max-width: 600px; margin: auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #ffffff;">
-            <div style="text-align: center; margin-bottom: 20px;">
-              <h1 style="color: #1e3a8a; margin: 0; font-size: 24px; font-weight: 800;">SUNSHINE CLASSES</h1>
-              <p style="color: #ea580c; font-size: 12px; font-weight: bold; margin: 5px 0 0 0; letter-spacing: 1px; text-transform: uppercase;">Excellence in Education</p>
-            </div>
-            
-            <div style="background-color: #f8fafc; padding: 15px; border-radius: 8px; margin-bottom: 20px; border-left: 4px solid #ea580c;">
-              <h2 style="margin: 0 0 10px 0; font-size: 16px; color: #334155;">Official Tuition Fee Receipt</h2>
-              <table style="width: 100%; border-collapse: collapse; font-size: 13px; color: #475569;">
-                <tr>
-                  <td style="padding: 4px 0; font-weight: bold;">Receipt No:</td>
-                  <td style="padding: 4px 0; text-align: right;">${receiptId}</td>
-                </tr>
-                <tr>
-                  <td style="padding: 4px 0; font-weight: bold;">Date:</td>
-                  <td style="padding: 4px 0; text-align: right;">${date || new Date().toISOString().split('T')[0]}</td>
-                </tr>
-                <tr>
-                  <td style="padding: 4px 0; font-weight: bold;">Student Name:</td>
-                  <td style="padding: 4px 0; text-align: right;">${studentName}</td>
-                </tr>
-                <tr>
-                  <td style="padding: 4px 0; font-weight: bold;">Class / Grade:</td>
-                  <td style="padding: 4px 0; text-align: right;">${className}</td>
-                </tr>
-              </table>
-            </div>
-
-            <div style="border: 1px solid #e2e8f0; border-radius: 8px; padding: 15px; margin-bottom: 20px;">
-              <table style="width: 100%; border-collapse: collapse; font-size: 13px; color: #475569;">
-                <tr style="border-bottom: 1px solid #e2e8f0;">
-                  <th style="padding: 8px 0; text-align: left; color: #334155;">Description</th>
-                  <th style="padding: 8px 0; text-align: right; color: #334155;">Amount</th>
-                </tr>
-                <tr>
-                  <td style="padding: 10px 0;">Tuition Fee - Cycle <strong>${month}</strong></td>
-                  <td style="padding: 10px 0; text-align: right; font-weight: bold; color: #1e3a8a; font-size: 15px;">₹${amount}</td>
-                </tr>
-              </table>
-            </div>
-
-            <table style="width: 100%; border-collapse: collapse; font-size: 12px; color: #64748b; margin-bottom: 20px;">
-              <tr>
-                <td><strong>Payment Method:</strong> ${paymentMethod}</td>
-                <td style="text-align: right;"><strong>Ref / Transaction ID:</strong> ${transactionId || 'N/A'}</td>
-              </tr>
-              <tr>
-                <td colspan="2" style="padding-top: 8px;"><strong>Received By:</strong> ${receivedBy || 'School Office'}</td>
-              </tr>
-            </table>
-
-            <div style="border-top: 1px solid #e2e8f0; padding-top: 15px; text-align: center; font-size: 11px; color: #94a3b8; line-height: 1.5;">
-              <p style="margin: 0;">Thank you for your valuable support toward excellence in education.</p>
-              <p style="margin: 5px 0 0 0; font-weight: bold; color: #475569;">Sunshine Classes, Pihani, Hardoi, UP, India</p>
-              <p style="margin: 2px 0 0 0;">WhatsApp: +91 9161586254 | Call: +91 8707738284</p>
-            </div>
-          </div>
-        `;
+        if (!subject) subject = `Fee Receipt - ${receiptId || 'N/A'} - Sunshine Classes`;
+        if (!htmlContent) {
+          htmlContent = EmailService.buildFeeReceiptHtml({
+            receiptId,
+            date,
+            studentName,
+            className,
+            month,
+            amount,
+            paymentMethod,
+            transactionId,
+            receivedBy,
+          });
+        }
       } else {
-        // Fee Reminder
-        if (!subject) subject = `⚠️ Sunshine Classes - Tuition Fee Pending Reminder (${month})`;
-        if (!htmlContent) htmlContent = `
-          <div style="font-family: sans-serif; max-width: 600px; margin: auto; padding: 20px; border: 1px solid #fecaca; border-radius: 12px; background-color: #ffffff;">
-            <div style="text-align: center; margin-bottom: 20px;">
-              <h1 style="color: #1e3a8a; margin: 0; font-size: 24px; font-weight: 800;">SUNSHINE CLASSES</h1>
-              <p style="color: #ea580c; font-size: 12px; font-weight: bold; margin: 5px 0 0 0; letter-spacing: 1px; text-transform: uppercase;">Excellence in Education</p>
-            </div>
-            
-            <div style="background-color: #fffbeb; padding: 15px; border-radius: 8px; margin-bottom: 20px; border-left: 4px solid #f59e0b;">
-              <h2 style="margin: 0 0 10px 0; font-size: 16px; color: #b45309;">⚠️ Tuition Fee Payment Reminder</h2>
-              <p style="font-size: 14px; color: #475569; line-height: 1.5; margin: 0 0 15px 0;">
-                Dear Parent, 
-              </p>
-              <p style="font-size: 14px; color: #475569; line-height: 1.5; margin: 0 0 15px 0;">
-                We would like to remind you that the tuition fee for your child <strong>${studentName}</strong> (${className}) for the cycle <strong>${month}</strong> of <strong>₹${amount}</strong> is currently outstanding.
-              </p>
-              <p style="font-size: 14px; color: #475569; line-height: 1.5; margin: 0;">
-                Please make the payment at your earliest convenience at the reception desk or online to prevent any study disruption. Thank you!
-              </p>
-            </div>
-
-            <div style="border: 1px solid #e2e8f0; border-radius: 8px; padding: 15px; margin-bottom: 20px; background-color: #f8fafc;">
-              <h3 style="margin: 0 0 8px 0; font-size: 12px; text-transform: uppercase; tracking: 0.5px; color: #64748b;">Dues Summary</h3>
-              <table style="width: 100%; border-collapse: collapse; font-size: 13px; color: #475569;">
-                <tr>
-                  <td style="padding: 4px 0; font-weight: bold;">Student Name:</td>
-                  <td style="padding: 4px 0; text-align: right;">${studentName}</td>
-                </tr>
-                <tr>
-                  <td style="padding: 4px 0; font-weight: bold;">Class / Grade:</td>
-                  <td style="padding: 4px 0; text-align: right;">${className}</td>
-                </tr>
-                <tr>
-                  <td style="padding: 4px 0; font-weight: bold;">Pending Month:</td>
-                  <td style="padding: 4px 0; text-align: right;">${month}</td>
-                </tr>
-                <tr style="border-top: 1px solid #e2e8f0;">
-                  <td style="padding: 8px 0; font-weight: bold; color: #b45309;">Pending Dues:</td>
-                  <td style="padding: 8px 0; text-align: right; font-weight: bold; color: #dc2626; font-size: 16px;">₹${amount}</td>
-                </tr>
-              </table>
-            </div>
-
-            <div style="border-top: 1px solid #e2e8f0; padding-top: 15px; text-align: center; font-size: 11px; color: #94a3b8; line-height: 1.5;">
-              <p style="margin: 0;">If you have already paid, please ignore this email or present your previous receipt.</p>
-              <p style="margin: 5px 0 0 0; font-weight: bold; color: #475569;">Sunshine Classes, Pihani, Hardoi, UP, India</p>
-              <p style="margin: 2px 0 0 0;">WhatsApp: +91 9161586254 | Call: +91 8707738284</p>
-            </div>
-          </div>
-        `;
+        if (!subject) subject = `Sunshine Classes - Tuition Fee Pending Reminder (${month || 'Current Cycle'})`;
+        if (!htmlContent) {
+          htmlContent = EmailService.buildFeeReminderHtml({
+            studentName,
+            className,
+            month,
+            amount,
+          });
+        }
       }
 
-      const info = await transporter.sendMail({
-        from,
+      const result = await EmailService.sendMail({
         to,
         subject,
         html: htmlContent,
-        attachments: req.body.attachments ? req.body.attachments.map((att: any) => ({
-          filename: att.filename,
-          content: Buffer.from(att.content, 'base64'),
-          contentType: att.contentType
-        })) : undefined
+        attachments: Array.isArray(attachments) ? attachments : undefined,
+        allowEtherealFallback: process.env.SMTP_ALLOW_ETHEREAL !== 'false',
       });
-
-      console.log("Email sent successfully: ", info.messageId);
-
-      const previewUrl = isEthereal ? nodemailer.getTestMessageUrl(info) : null;
 
       res.json({
         success: true,
-        messageId: info.messageId,
-        previewUrl,
-        isEthereal
+        messageId: result.messageId,
+        provider: result.provider,
+        previewUrl: result.previewUrl,
+        isEthereal: result.isEthereal,
       });
     } catch (error: any) {
-      console.error("Failed to send email via SMTP:", error);
-      res.status(500).json({ error: "Failed to send email: " + error.message });
+      console.error("[Server] Failed to send email via SMTP:", error?.message || error);
+      res.status(500).json({ error: "Failed to send email: " + (error?.message || "Unknown SMTP error") });
+    }
+  });
+
+  // 1.5b Admin SMTP configuration status & live handshake check (never returns credentials)
+  app.get("/api/admin/smtp/status", authMiddleware, roleMiddleware(['FOUNDER', 'CO_FOUNDER', 'SUPER_ADMIN', 'ADMIN']), async (req: AuthenticatedRequest, res) => {
+    const verify = String(req.query?.verify || '').toLowerCase() === 'true';
+    if (verify) {
+      const check = await EmailService.verifyConnection();
+      return res.status(check.ok ? 200 : 503).json({
+        success: check.ok,
+        ...check.status,
+        verified: check.ok,
+        error: check.error || null,
+      });
+    }
+    const status = getSmtpStatus();
+    return res.status(200).json({
+      success: true,
+      ...status,
+      verified: false,
+    });
+  });
+
+  // 1.5c Admin live SMTP test email dispatch (fee receipt template, fails cleanly when unconfigured)
+  app.post("/api/admin/smtp/test", authMiddleware, roleMiddleware(['FOUNDER', 'CO_FOUNDER', 'SUPER_ADMIN', 'ADMIN']), async (req: AuthenticatedRequest, res) => {
+    const { to, kind } = req.body || {};
+    if (!isValidEmailAddress(to)) {
+      return res.status(400).json({
+        success: false,
+        error: "A valid test recipient email address is required.",
+      });
+    }
+
+    const status = getSmtpStatus();
+    if (!status.configured) {
+      return res.status(503).json({
+        success: false,
+        code: "SMTP_NOT_CONFIGURED",
+        ...status,
+        error: "Brevo SMTP credentials (SMTP_USER and SMTP_PASS or BREVO_SMTP_KEY) are not configured in server environment variables.",
+      });
+    }
+
+    try {
+      const isReceiptTest = kind !== 'diagnostic';
+      const today = new Date().toISOString().split('T')[0];
+      const testHtml = isReceiptTest
+        ? EmailService.buildFeeReceiptHtml({
+            receiptId: `TEST-${Date.now().toString().slice(-6)}`,
+            date: today,
+            studentName: 'Test Verification Student',
+            className: 'Class 10 (SMTP Test)',
+            month: 'Test Cycle',
+            amount: '0',
+            paymentMethod: 'SMTP Verification',
+            transactionId: 'BREVO-TEST-OK',
+            receivedBy: req.user?.name || 'Admin',
+          })
+        : `<p>Brevo SMTP verification succeeded for Sunshine Classes on ${today}.</p>`;
+
+      const result = await EmailService.sendMail({
+        to,
+        subject: isReceiptTest
+          ? 'Test Fee Receipt - Sunshine Classes SMTP Verification'
+          : 'Sunshine Classes SMTP Verification',
+        html: testHtml,
+        allowEtherealFallback: false,
+      });
+
+      return res.status(200).json({
+        success: true,
+        provider: result.provider,
+        messageId: result.messageId,
+        from: status.from,
+        host: status.host,
+        port: status.port,
+      });
+    } catch (error: any) {
+      console.error("[Server] SMTP test dispatch failed:", error?.message || error);
+      return res.status(502).json({
+        success: false,
+        code: "SMTP_SEND_FAILED",
+        error: error?.message || "Failed to dispatch test email via SMTP.",
+      });
     }
   });
 
@@ -5336,38 +5220,18 @@ Sunshine Classes — *Excellence in Education* ☀️`;
       const appDomain = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
       const activationUrl = `${appDomain}/api/activate-account?token=${encodeURIComponent(token)}`;
 
-      // Attempt to dispatch email if SMTP is configured
+      // Dispatch account activation email via shared Brevo SMTP service when configured
       let emailSent = false;
-      if (process.env.SMTP_USER && process.env.SMTP_PASS) {
+      if (getSmtpStatus().configured && isValidEmailAddress(email)) {
         try {
-          const transporter = nodemailer.createTransport({
-            host: process.env.SMTP_HOST || "smtp-relay.brevo.com",
-            port: Number(process.env.SMTP_PORT) || 587,
-            secure: false,
-            auth: {
-              user: process.env.SMTP_USER,
-              pass: process.env.SMTP_PASS
-            }
-          });
-
-          await transporter.sendMail({
-            from: process.env.SMTP_FROM || `"Sunshine Classes" <no-reply@sunshineclasses.net>`,
+          await EmailService.sendAccountActivationEmail({
             to: email,
-            subject: "☀️ Verify & Activate Your Sunshine Classes Account",
-            html: `<div style="font-family: sans-serif; max-width: 560px; margin: auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px; background-color: #ffffff;">
-              <h2 style="color: #1e3a8a; margin-top: 0;">Welcome to Sunshine Classes!</h2>
-              <p style="color: #475569; line-height: 1.5;">Hello ${name || 'Student'},</p>
-              <p style="color: #475569; line-height: 1.5;">Please click the button below to verify your email address and activate your account access terminal:</p>
-              <div style="text-align: center; margin: 24px 0;">
-                <a href="${activationUrl}" style="background-color: #f59e0b; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block;">Activate Account Now</a>
-              </div>
-              <p style="color: #94a3b8; font-size: 12px; line-height: 1.4;">Or copy and paste this link in your browser:<br/><a href="${activationUrl}" style="color: #2563eb;">${activationUrl}</a></p>
-              <p style="color: #94a3b8; font-size: 11px; margin-top: 20px;">This link will expire in 24 hours.</p>
-            </div>`
+            name,
+            activationUrl,
           });
           emailSent = true;
         } catch (mErr: any) {
-          console.warn("[Server] SMTP email dispatch notice:", mErr.message);
+          console.warn("[Server] SMTP activation email notice:", mErr?.message);
         }
       }
 

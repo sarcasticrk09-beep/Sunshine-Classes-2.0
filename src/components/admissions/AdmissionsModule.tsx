@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import { getCachedIdToken } from '../../lib/supabase';
 import {
   Users,
   UserPlus,
@@ -153,9 +154,7 @@ export default function AdmissionsModule() {
       if (selectedClass) queryParams.append('className', selectedClass);
       if (selectedStatus) queryParams.append('status', selectedStatus);
 
-      const token = typeof window !== 'undefined' 
-        ? sessionStorage.getItem('sunshine_access_token') || localStorage.getItem('sunshine_access_token') || ''
-        : '';
+      const token = getCachedIdToken() || '';
 
       const res = await fetch(`/api/admissions?${queryParams.toString()}`, {
         method: 'GET',
@@ -239,9 +238,7 @@ export default function AdmissionsModule() {
     setFormError(null);
 
     try {
-      const token = typeof window !== 'undefined' 
-        ? sessionStorage.getItem('sunshine_access_token') || localStorage.getItem('sunshine_access_token') || ''
-        : '';
+      const token = getCachedIdToken() || '';
 
       const res = await fetch('/api/admissions', {
         method: 'POST',
@@ -291,7 +288,7 @@ export default function AdmissionsModule() {
           studentName: data.data.admission?.studentName || formData.studentName,
           rollNo: data.data.rollNo || data.data.admission?.rollNo,
           username: data.data.user.username,
-          temporaryPassword: data.data.user.temporaryPassword || 'Sunshine123',
+          temporaryPassword: data.data.user.temporaryPassword || 'Set via Forgot password link',
           className: data.data.admission?.className || data.data.admission?.class || formData.className,
           initialFee: data.data.initialFee?.pendingFee || data.data.admission?.monthlyFee || 500
         });
@@ -340,9 +337,7 @@ export default function AdmissionsModule() {
     setFormError(null);
 
     try {
-      const token = typeof window !== 'undefined' 
-        ? sessionStorage.getItem('sunshine_access_token') || localStorage.getItem('sunshine_access_token') || ''
-        : '';
+      const token = getCachedIdToken() || '';
 
       const res = await fetch(`/api/admissions/${showEditModal.id}`, {
         method: 'PUT',
@@ -378,9 +373,7 @@ export default function AdmissionsModule() {
 
     setFormSubmitting(true);
     try {
-      const token = typeof window !== 'undefined' 
-        ? sessionStorage.getItem('sunshine_access_token') || localStorage.getItem('sunshine_access_token') || ''
-        : '';
+      const token = getCachedIdToken() || '';
 
       const res = await fetch(`/api/admissions/${showDeleteModal.id}`, {
         method: 'DELETE',
@@ -456,7 +449,7 @@ export default function AdmissionsModule() {
           studentName: data.student?.name || adm.studentName,
           rollNo: data.student?.rollNo || data.student?.id || adm.rollNo || adm.id,
           username: data.user?.username || data.username || '',
-          temporaryPassword: data.user?.temporaryPassword || data.defaultPass || 'Sunshine123',
+          temporaryPassword: data.user?.temporaryPassword || data.defaultPass || 'Set via Forgot password link',
           className: data.student?.class || adm.className,
           initialFee: data.feeRecords?.[0]?.totalFee || adm.monthlyFee || 500
         });

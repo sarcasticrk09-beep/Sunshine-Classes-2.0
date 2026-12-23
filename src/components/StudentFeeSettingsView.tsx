@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Percent, IndianRupee, Calendar, Tag, ShieldAlert, CheckCircle2, Trash2, Save, Sparkles, ArrowRight, Info } from 'lucide-react';
+import { getCachedIdToken } from '../lib/supabase';
 
 interface StudentFeeSettingsViewProps {
   studentId: string;
@@ -37,11 +38,10 @@ export const StudentFeeSettingsView: React.FC<StudentFeeSettingsViewProps> = ({
     setLoading(true);
     setError(null);
     try {
-      const token = localStorage.getItem('token');
+      const token = getCachedIdToken();
       const res = await fetch(`/api/students/${studentId}/fee-settings`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
+        credentials: 'include',
+        headers: token ? { 'Authorization': `Bearer ${token}` } : {}
       });
       const json = await res.json();
 
@@ -112,12 +112,13 @@ export const StudentFeeSettingsView: React.FC<StudentFeeSettingsViewProps> = ({
     setSuccessMsg(null);
 
     try {
-      const token = localStorage.getItem('token');
+      const token = getCachedIdToken();
       const res = await fetch(`/api/students/${studentId}/fee-settings`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
         },
         body: JSON.stringify({
           concessionPercentage: numericPct,
@@ -153,12 +154,11 @@ export const StudentFeeSettingsView: React.FC<StudentFeeSettingsViewProps> = ({
     setSuccessMsg(null);
 
     try {
-      const token = localStorage.getItem('token');
+      const token = getCachedIdToken();
       const res = await fetch(`/api/students/${studentId}/fee-settings`, {
         method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
+        credentials: 'include',
+        headers: token ? { 'Authorization': `Bearer ${token}` } : {}
       });
 
       const json = await res.json();

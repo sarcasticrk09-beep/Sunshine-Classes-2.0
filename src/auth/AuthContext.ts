@@ -19,6 +19,8 @@ export interface AuthContextType {
   role: UserRole | null;
   isPasswordRecovery: boolean;
   clearPasswordRecovery: () => void;
+  authError: string | null;
+  clearAuthError: () => void;
   login: (identifier: string, password: string, remember: boolean) => Promise<LoginResult>;
   registerStudentUser: (details: {
     name: string;

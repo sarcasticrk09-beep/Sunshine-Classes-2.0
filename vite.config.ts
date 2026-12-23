@@ -2,7 +2,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
-import { defineConfig, Plugin } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 
 // Plugin to ensure production dependencies and package manifest are retained in the output directory
 function productionDependenciesPlugin(): Plugin {
@@ -81,6 +81,7 @@ export default defineConfig(() => {
     build: {
       outDir: 'dist',
       emptyOutDir: true,
+      reportCompressedSize: false,
       chunkSizeWarningLimit: 2500,
       commonjsOptions: {
         transformMixedEsModules: true,
@@ -94,6 +95,9 @@ export default defineConfig(() => {
               if (id.includes('motion')) return 'vendor-motion';
               if (id.includes('jspdf') || id.includes('html2canvas') || id.includes('dompurify')) return 'vendor-pdf';
               if (id.includes('@supabase')) return 'vendor-supabase';
+              if (id.includes('recharts') || id.includes('d3-')) return 'vendor-charts';
+              if (id.includes('xlsx')) return 'vendor-xlsx';
+              if (id.includes('qrcode') || id.includes('jsqr')) return 'vendor-qr';
             }
           }
         }

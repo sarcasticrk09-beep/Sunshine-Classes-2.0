@@ -218,10 +218,12 @@ export async function authMiddleware(req: AuthenticatedRequest, res: Response, n
         let phone: string | undefined;
         let forcePasswordChange = false;
 
+        let matchedRegisteredUser = false;
+
         try {
           const { data: dbUser } = await serverSupabase
             .from('users')
-            .select('role, username, name, email, phone, force_password_change, must_change_password, is_locked, status')
+            .select('id, role, username, name, email, phone, force_password_change, must_change_password, is_locked, status')
             .eq('id', uid)
             .maybeSingle();
 
@@ -229,13 +231,14 @@ export async function authMiddleware(req: AuthenticatedRequest, res: Response, n
             ? (
                 await serverSupabase
                   .from('users')
-                  .select('role, username, name, email, phone, force_password_change, must_change_password, is_locked, status')
+                  .select('id, role, username, name, email, phone, force_password_change, must_change_password, is_locked, status')
                   .ilike('email', sbUser.email)
                   .maybeSingle()
               ).data
             : null);
 
           if (resolvedDbUser) {
+            matchedRegisteredUser = true;
             if (resolvedDbUser.is_locked || String(resolvedDbUser.status || '').toUpperCase() === 'LOCKED') {
               return res.status(403).json({
                 success: false,
@@ -250,9 +253,50 @@ export async function authMiddleware(req: AuthenticatedRequest, res: Response, n
             forcePasswordChange = Boolean(
               resolvedDbUser.force_password_change || resolvedDbUser.must_change_password
             );
+          } else if (sbUser.email) {
+            const { data: teacherRecord } = await serverSupabase
+              .from('teachers')
+              .select('id, name, email, mobile')
+              .ilike('email', sbUser.email)
+              .maybeSingle();
+
+            if (teacherRecord) {
+              matchedRegisteredUser = true;
+              role = 'TEACHER';
+              username = teacherRecord.email?.split('@')[0] || username;
+              name = String(teacherRecord.name || name);
+              phone = teacherRecord.mobile ? String(teacherRecord.mobile) : undefined;
+            } else {
+              const { data: studentRecord } = await serverSupabase
+                .from('students')
+                .select('id, name, roll_no, email, mobile')
+                .ilike('email', sbUser.email)
+                .maybeSingle();
+
+              if (studentRecord) {
+                matchedRegisteredUser = true;
+                role = 'STUDENT';
+                username = String(studentRecord.roll_no || studentRecord.email?.split('@')[0] || username);
+                name = String(studentRecord.name || name);
+                phone = studentRecord.mobile ? String(studentRecord.mobile) : undefined;
+              }
+            }
+          }
+
+          if (!matchedRegisteredUser) {
+            return res.status(403).json({
+              success: false,
+              error: `The Google account (${sbUser.email || 'unknown'}) is not registered with Sunshine Classes. Please sign in with your Roll No, Email, or Mobile, or contact the administrator.`,
+              code: 'UNREGISTERED_ACCOUNT',
+            });
           }
         } catch {
-          // Retain unprivileged STUDENT default
+          // DB query unavailable — fail closed for unverified external accounts
+          return res.status(401).json({
+            success: false,
+            error: 'Unable to verify your registered account right now. Please try again.',
+            code: 'ACCOUNT_LOOKUP_FAILED',
+          });
         }
 
         authenticatedUser = {

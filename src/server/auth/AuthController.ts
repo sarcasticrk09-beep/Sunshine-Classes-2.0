@@ -8,6 +8,7 @@ import {
   clearSessionCookie,
 } from './AuthMiddleware';
 import { PasswordService } from './PasswordService';
+import { EmailService, isSmtpConfigured } from '../notifications/EmailService';
 import {
   serverSupabase,
   isServerSupabaseConfigured,
@@ -92,7 +93,14 @@ function getSafeRedirectUrl(req: Request, rawRedirect?: string): string {
       return fallbackUrl;
     }
 
-    parsed.pathname = '/reset-password';
+    const allowedResetPaths = new Set([
+      '/reset-password',
+      '/student/reset-password',
+      '/admin/reset-password',
+    ]);
+    parsed.pathname = allowedResetPaths.has(parsed.pathname)
+      ? parsed.pathname
+      : '/reset-password';
     parsed.search = '';
     parsed.hash = '';
     return parsed.toString();
@@ -953,15 +961,42 @@ export class AuthController {
       }
 
       if (emailToSend) {
-        try {
-          const { error } = await authClient.auth.resetPasswordForEmail(emailToSend, {
-            redirectTo: safeRedirectTo,
-          });
-          if (error) {
-            console.warn('[AuthController.requestPasswordReset] Supabase reset note:', error.message);
+        let sentViaSmtp = false;
+
+        // Prefer delivering the real one-time Supabase recovery link through Brevo SMTP when configured
+        if (isSmtpConfigured() && serverSupabase?.auth?.admin?.generateLink) {
+          try {
+            const { data: linkData, error: linkErr } = await serverSupabase.auth.admin.generateLink({
+              type: 'recovery',
+              email: emailToSend,
+              options: { redirectTo: safeRedirectTo },
+            });
+            const actionLink = linkData?.properties?.action_link;
+            if (!linkErr && actionLink) {
+              await EmailService.sendPasswordRecoveryEmail({
+                to: emailToSend,
+                recoveryUrl: actionLink,
+              });
+              sentViaSmtp = true;
+            } else if (linkErr) {
+              console.warn('[AuthController.requestPasswordReset] Admin link note:', linkErr.message);
+            }
+          } catch (err: any) {
+            console.warn('[AuthController.requestPasswordReset] Brevo SMTP recovery error:', err?.message);
           }
-        } catch (err: any) {
-          console.warn('[AuthController.requestPasswordReset] Supabase call error:', err?.message);
+        }
+
+        if (!sentViaSmtp) {
+          try {
+            const { error } = await authClient.auth.resetPasswordForEmail(emailToSend, {
+              redirectTo: safeRedirectTo,
+            });
+            if (error) {
+              console.warn('[AuthController.requestPasswordReset] Supabase reset note:', error.message);
+            }
+          } catch (err: any) {
+            console.warn('[AuthController.requestPasswordReset] Supabase call error:', err?.message);
+          }
         }
       }
 

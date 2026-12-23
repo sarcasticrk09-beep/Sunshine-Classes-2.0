@@ -41,6 +41,8 @@ export const Login: React.FC<LoginProps> = ({ onBackToWebsite, initialMode }) =>
     googleLoading,
     currentUser,
     isPasswordRecovery,
+    authError,
+    clearAuthError,
     changePassword,
     requestPasswordReset,
   } = useAuth();
@@ -115,7 +117,42 @@ export const Login: React.FC<LoginProps> = ({ onBackToWebsite, initialMode }) =>
       const emailParam = searchParams.get('email');
       if (emailParam) setIdentifier(emailParam);
     }
-  }, [location.search]);
+
+    // Surface OAuth redirect errors returned by Supabase/Google
+    const hashParams = new URLSearchParams(
+      (location.hash || '').startsWith('#') ? location.hash.slice(1) : location.hash
+    );
+    const oauthErr = searchParams.get('error') || hashParams.get('error');
+    const oauthDescRaw =
+      searchParams.get('error_description') || hashParams.get('error_description') || '';
+
+    if (oauthErr || oauthDescRaw) {
+      const oauthDesc = decodeURIComponent(oauthDescRaw.replace(/\+/g, ' ')).trim();
+      const lower = `${oauthErr || ''} ${oauthDesc}`.toLowerCase();
+      if (lower.includes('signups not allowed') || lower.includes('signup_disabled')) {
+        setError(
+          'Google Sign-In is blocked because new sign-ups are turned off in Supabase Authentication settings, or this email has not been added to Authentication → Users yet.'
+        );
+      } else if (lower.includes('redirect_uri') || lower.includes('redirect')) {
+        setError(
+          'Google Sign-In redirect URL is not authorized yet. Add this site’s /login URL in Supabase → Authentication → URL Configuration.'
+        );
+      } else if (lower.includes('access_denied')) {
+        setError(oauthDesc || 'Google Sign-In was cancelled or denied.');
+      } else {
+        setError(oauthDesc || 'Google Sign-In could not be completed. Please try again.');
+      }
+      if (typeof window !== 'undefined') {
+        window.history.replaceState({}, document.title, location.pathname);
+      }
+    }
+  }, [location.search, location.hash, location.pathname]);
+
+  useEffect(() => {
+    if (authError) {
+      setError(authError);
+    }
+  }, [authError]);
 
   useEffect(() => {
     if (lockoutSeconds <= 0) return;
@@ -170,6 +207,7 @@ export const Login: React.FC<LoginProps> = ({ onBackToWebsite, initialMode }) =>
     e.preventDefault();
     if (loading || lockoutSeconds > 0) return;
     setError(null);
+    clearAuthError();
 
     const parsedId = validateLoginIdentifier(identifier);
     if (!parsedId.valid) {
@@ -291,6 +329,7 @@ export const Login: React.FC<LoginProps> = ({ onBackToWebsite, initialMode }) =>
   const handleGoogleLogin = async () => {
     if (loading || googleLoading) return;
     setError(null);
+    clearAuthError();
     setLoading(true);
     try {
       await googleLogin();

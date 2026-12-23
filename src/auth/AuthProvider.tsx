@@ -80,7 +80,7 @@ function isUrlRecoveryFlow(): boolean {
   const search = window.location.search || '';
   const path = window.location.pathname || '';
   return (
-    path === '/reset-password' ||
+    path.endsWith('/reset-password') ||
     hash.includes('type=recovery') ||
     search.includes('type=recovery')
   );
@@ -96,7 +96,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [token, setToken] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [googleLoading, setGoogleLoading] = useState<boolean>(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(() => isUrlRecoveryFlow());
+
+  const clearAuthError = useCallback(() => {
+    setAuthError(null);
+  }, []);
 
   const clearClientAuthState = useCallback(() => {
     setCurrentUser(null);
@@ -175,6 +180,57 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       if (isUrlRecoveryFlow()) {
         if (active) setIsPasswordRecovery(true);
         return;
+      }
+
+      // 1. Resolve via server API first (uses service role, immune to client RLS blocks)
+      if (session.access_token) {
+        try {
+          const meRes = await fetch('/api/auth/me', {
+            method: 'GET',
+            headers: { Authorization: `Bearer ${session.access_token}` },
+            credentials: 'include',
+          });
+          const meData = await meRes.json().catch(() => ({}));
+          if (meRes.ok && meData?.success && meData?.user && active) {
+            setAuthError(null);
+            applyAuthenticatedUser(
+              {
+                id: meData.user.id || meData.user.uid || supabaseUser.id,
+                uid: meData.user.uid || meData.user.id || supabaseUser.id,
+                username: meData.user.username || supabaseUser.email?.split('@')[0] || 'user',
+                name: meData.user.name || supabaseUser.user_metadata?.full_name || 'User',
+                email: meData.user.email || supabaseUser.email || '',
+                role: sanitizeRole(meData.user.role),
+                phone: meData.user.phone || '',
+                forcePasswordChange: Boolean(meData.user.forcePasswordChange || meData.user.mustChangePassword),
+                mustChangePassword: Boolean(meData.user.forcePasswordChange || meData.user.mustChangePassword),
+              },
+              session.access_token
+            );
+            return;
+          }
+          if (meRes.status === 403 && active) {
+            const msg =
+              meData?.error ||
+              `The Google account (${supabaseUser.email || 'unknown'}) is not registered with Sunshine Classes.`;
+            try {
+              await supabase.auth.signOut();
+            } catch {
+              // Ignore
+            }
+            clearClientAuthState();
+            setAuthError(msg);
+            await writeAuditLog(
+              supabaseUser.id,
+              supabaseUser.email || 'unknown',
+              'BLOCKED_UNAUTHORIZED_LOGIN',
+              `Blocked unregistered or locked Google account (${supabaseUser.email || 'unknown'}).`
+            );
+            return;
+          }
+        } catch {
+          // Fall through to direct Supabase / seed lookup
+        }
       }
 
       let profile: any = null;
@@ -319,6 +375,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           // Ignore
         }
         clearClientAuthState();
+        setAuthError(
+          `The Google account (${unregisteredEmail || 'unknown'}) is not registered with Sunshine Classes. Please sign in with your Roll No, Email, or Mobile, or contact the administrator.`
+        );
         await writeAuditLog(
           supabaseUser.id,
           unregisteredEmail || 'unknown',
@@ -556,6 +615,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const googleLogin = async (): Promise<boolean> => {
     setGoogleLoading(true);
+    setAuthError(null);
     try {
       if (!isSupabaseConfigured) {
         throw new AuthRequestError(
@@ -563,15 +623,24 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         );
       }
 
+      const allowedLoginPaths = new Set([
+        '/login',
+        '/login/student',
+        '/login/admin',
+        '/student/login',
+        '/admin/login',
+      ]);
+      const currentPath = typeof window !== 'undefined' ? window.location.pathname : '/login';
+      const returnPath = allowedLoginPaths.has(currentPath) ? currentPath : '/login';
       const redirectTo =
-        typeof window !== 'undefined' ? `${window.location.origin}/login` : undefined;
+        typeof window !== 'undefined' ? `${window.location.origin}${returnPath}` : undefined;
 
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
           redirectTo,
+          skipBrowserRedirect: true,
           queryParams: {
-            access_type: 'offline',
             prompt: 'select_account',
           },
         },
@@ -583,14 +652,23 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
       if (data?.url && typeof window !== 'undefined') {
         if (window.self !== window.top) {
+          let navigatedTop = false;
           try {
             window.top!.location.href = data.url;
+            navigatedTop = true;
           } catch {
-            window.location.href = data.url;
+            navigatedTop = false;
+          }
+          if (!navigatedTop) {
+            throw new AuthRequestError(
+              'Google Sign-In cannot open inside an embedded preview frame. Please open this app in a new browser tab and try again.'
+            );
           }
         } else {
           window.location.href = data.url;
         }
+      } else {
+        throw new AuthRequestError('Could not start Google Sign-In. Please check Supabase Google provider settings.');
       }
 
       return true;
@@ -730,8 +808,14 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       throw new AuthRequestError(parsedId.error || 'Enter your Roll Number, Email, Mobile, or Username.');
     }
 
+    const currentPath = typeof window !== 'undefined' ? window.location.pathname : '';
+    const resetPath = currentPath.includes('/student')
+      ? '/student/reset-password'
+      : currentPath.includes('/admin')
+      ? '/admin/reset-password'
+      : '/reset-password';
     const redirectTo =
-      typeof window !== 'undefined' ? `${window.location.origin}/reset-password` : undefined;
+      typeof window !== 'undefined' ? `${window.location.origin}${resetPath}` : undefined;
 
     const res = await fetch('/api/auth/forgot-password', {
       method: 'POST',
@@ -866,6 +950,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         googleLoading,
         isPasswordRecovery,
         clearPasswordRecovery,
+        authError,
+        clearAuthError,
         login,
         registerStudentUser,
         googleLogin,
