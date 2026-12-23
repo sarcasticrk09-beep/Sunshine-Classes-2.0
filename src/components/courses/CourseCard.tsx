@@ -4,14 +4,12 @@
  */
 
 import React from 'react';
-import { 
-  Clock, 
-  Users, 
-  ArrowRight, 
-  CheckCircle2, 
-  BookOpen, 
-  Award, 
-  Sparkles 
+import {
+  Clock,
+  Users,
+  ArrowRight,
+  BookOpen,
+  Award
 } from 'lucide-react';
 import { UniversalCourse } from '../../data/coursesData';
 
@@ -41,100 +39,162 @@ export const CourseCard: React.FC<CourseCardProps> = ({
     }
   };
 
+  const useCompactMobile = variant === 'homepage' || variant === 'directory';
+
   return (
     <div
       id={`course-card-${course.slug}`}
       onClick={handleCardClick}
-      className="group relative rounded-xl sm:rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-3 sm:p-6 shadow-xs hover:shadow-xl hover:border-amber-400 dark:hover:border-amber-500/80 transition-all duration-300 flex flex-col justify-between cursor-pointer space-y-2.5 sm:space-y-4"
+      className={`group relative rounded-xl sm:rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 hover:border-amber-400 dark:hover:border-amber-500/80 transition-colors duration-200 flex flex-col justify-between cursor-pointer min-w-0 ${
+        useCompactMobile
+          ? 'p-3 sm:p-5 space-y-2 sm:space-y-4'
+          : 'p-4 sm:p-5 space-y-3 sm:space-y-4'
+      }`}
     >
-      {/* Card Header & Badge */}
-      <div className="space-y-1.5 sm:space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-1">
-          <span className={`text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded-full border ${course.badgeColor}`}>
-            {course.badge}
-          </span>
-          <span className="text-[9px] sm:text-[10px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1">
-            <Award size={11} className="text-amber-500 shrink-0" />
-            <span>{(course.board || 'CBSE').split(' ')[0]}</span>
-          </span>
-        </div>
+      {/* Mobile Compact Stacked Layout */}
+      {useCompactMobile && (
+        <div className="sm:hidden space-y-2 min-w-0">
+          <div className="flex items-start justify-between gap-2 min-w-0">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white leading-tight truncate">
+                  {course.className}
+                </h3>
+                <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 inline-flex items-center gap-0.5 shrink-0">
+                  <Award size={10} className="text-amber-500 shrink-0" />
+                  <span>{(course.board || 'CBSE').split(' ')[0]}</span>
+                </span>
+              </div>
+              <p className="text-[11px] font-medium text-amber-700 dark:text-amber-400 truncate mt-0.5">
+                {course.badge}
+                <span className="mx-1 text-slate-300 dark:text-slate-700" aria-hidden="true">·</span>
+                <span className="text-slate-500 dark:text-slate-400">{course.subtitle}</span>
+              </p>
+            </div>
 
-        {/* Title & Price */}
-        <div>
-          <h3 className="font-display text-base sm:text-2xl font-black text-slate-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors leading-tight">
-            {course.className}
-          </h3>
-          <p className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 line-clamp-1 font-medium mt-0.5">
-            {course.subtitle}
-          </p>
-          
-          <div className="mt-1.5 sm:mt-3 flex items-baseline gap-1 bg-amber-500/5 dark:bg-amber-500/10 p-1.5 sm:p-2.5 rounded-lg sm:rounded-xl border border-amber-500/10 w-max">
-            <span className="hidden sm:inline text-xs text-slate-500 dark:text-slate-400 font-semibold">Tuition:</span>
-            <span className="font-display text-sm sm:text-xl font-black text-amber-600 dark:text-amber-400">
-              {course.monthlyFeeFormatted}
-            </span>
-            <span className="text-[9px] sm:text-[10px] text-slate-500 dark:text-slate-400 font-medium">
-              /{course.feePeriod}
-            </span>
-          </div>
-        </div>
-
-        {/* Short Description */}
-        <p className="hidden sm:block text-xs text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2">
-          {course.shortDescription}
-        </p>
-
-        {/* Key Logistics */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 sm:gap-2 pt-1.5 sm:pt-2 border-t border-slate-100 dark:border-slate-800 text-[10px] sm:text-[11px] text-slate-600 dark:text-slate-300 font-semibold">
-          <div className="flex items-center gap-1 sm:gap-1.5">
-            <Clock size={11} className="text-amber-500 shrink-0" />
-            <span className="truncate">{course.timing}</span>
-          </div>
-          <div className="flex items-center gap-1 sm:gap-1.5">
-            <Users size={11} className="text-blue-500 shrink-0" />
-            <span className="truncate">{course.batchSize}</span>
-          </div>
-        </div>
-
-        {/* Subjects Tags */}
-        <div className="hidden sm:block pt-2">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block mb-1.5">
-            Core Subjects Covered:
-          </span>
-          <div className="flex flex-wrap gap-1.5">
-            {course.subjects.map((sub, i) => (
-              <span
-                key={i}
-                className="text-[10px] font-bold text-indigo-950 dark:text-indigo-200 bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200/60 dark:border-indigo-800/60 px-2 py-0.5 rounded-md flex items-center gap-1"
-              >
-                <CheckCircle2 size={10} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
-                <span>{sub}</span>
+            <div className="text-right shrink-0">
+              <span className="font-display text-sm font-bold text-slate-900 dark:text-white tabular-nums">
+                {course.monthlyFeeFormatted}
               </span>
-            ))}
+              <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
+                /{course.feePeriod}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600 dark:text-slate-300 font-medium">
+            <span className="inline-flex items-center gap-1 min-w-0">
+              <Clock size={12} className="text-amber-600 dark:text-amber-400 shrink-0" />
+              <span className="truncate">{course.timing}</span>
+            </span>
+            <span className="inline-flex items-center gap-1 min-w-0">
+              <Users size={12} className="text-blue-600 dark:text-blue-400 shrink-0" />
+              <span className="truncate">{course.batchSize}</span>
+            </span>
+          </div>
+
+          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-1 text-[10px] text-slate-500 dark:text-slate-400 min-w-0">
+              <BookOpen size={11} className="text-slate-400 shrink-0" />
+              <span className="truncate">{course.subjects.join(' · ')}</span>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                id={`btn-explore-mobile-${course.slug}`}
+                type="button"
+                onClick={handleCardClick}
+                className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 cursor-pointer whitespace-nowrap px-1 py-1 min-h-[30px]"
+              >
+                Details
+              </button>
+              <button
+                id={`btn-enroll-mobile-${course.slug}`}
+                type="button"
+                onClick={handleEnrollClick}
+                className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-[11px] transition-colors active:scale-[0.98] cursor-pointer min-h-[30px] whitespace-nowrap"
+              >
+                Enroll
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
-      {/* Card Actions Footer */}
-      <div className="pt-2 sm:pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-1 sm:gap-2">
-        <button
-          id={`btn-explore-${course.slug}`}
-          type="button"
-          onClick={handleCardClick}
-          className="hidden sm:flex text-xs font-bold text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 items-center gap-1.5 transition-all duration-200 group-hover:translate-x-1 cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-amber-400 rounded-lg px-2 py-1"
-        >
-          <span>Explore Class</span>
-          <ArrowRight size={14} />
-        </button>
+      {/* Full Card Layout (Desktop + Compact Variant Fallback) */}
+      <div className={useCompactMobile ? 'hidden sm:flex sm:flex-col sm:justify-between sm:h-full sm:space-y-4' : 'flex flex-col justify-between h-full space-y-3.5'}>
+        <div className="space-y-2.5 sm:space-y-3">
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="font-semibold text-amber-700 dark:text-amber-400 truncate">
+              {course.badge}
+            </span>
+            <span className="font-medium text-slate-500 dark:text-slate-400 inline-flex items-center gap-1 shrink-0">
+              <Award size={12} className="text-amber-500 shrink-0" />
+              <span>{(course.board || 'CBSE').split(' ')[0]}</span>
+            </span>
+          </div>
 
-        <button
-          id={`btn-enroll-card-${course.slug}`}
-          type="button"
-          onClick={handleEnrollClick}
-          className="w-full sm:w-auto px-2.5 py-1.5 sm:px-4 sm:py-2 rounded-lg sm:rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-[11px] sm:text-xs shadow-xs hover:shadow-md transition-all duration-200 active:scale-[0.98] cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-amber-400 text-center"
-        >
-          Enroll Now
-        </button>
+          <div className="space-y-1">
+            <h3 className="font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors leading-tight">
+              {course.className}
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-1 font-medium">
+              {course.subtitle}
+            </p>
+
+            <div className="pt-1 flex items-baseline gap-1">
+              <span className="font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-white tabular-nums">
+                {course.monthlyFeeFormatted}
+              </span>
+              <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+                /{course.feePeriod}
+              </span>
+            </div>
+          </div>
+
+          <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-2">
+            {course.shortDescription}
+          </p>
+
+          <div className="grid grid-cols-2 gap-2 pt-2.5 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-300 font-medium">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Clock size={13} className="text-amber-600 dark:text-amber-400 shrink-0" />
+              <span className="truncate">{course.timing}</span>
+            </div>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Users size={13} className="text-blue-600 dark:text-blue-400 shrink-0" />
+              <span className="truncate">{course.batchSize}</span>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+            <BookOpen size={13} className="text-slate-400 shrink-0 mt-0.5" />
+            <span className="line-clamp-2 leading-snug">
+              {course.subjects.join(' · ')}
+            </span>
+          </div>
+        </div>
+
+        <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2.5">
+          <button
+            id={`btn-explore-${course.slug}`}
+            type="button"
+            onClick={handleCardClick}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer min-h-[38px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded-md"
+          >
+            <span>Details</span>
+            <ArrowRight size={13} />
+          </button>
+
+          <button
+            id={`btn-enroll-card-${course.slug}`}
+            type="button"
+            onClick={handleEnrollClick}
+            className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs transition-colors active:scale-[0.98] cursor-pointer min-h-[38px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 text-center"
+          >
+            Enroll Now
+          </button>
+        </div>
       </div>
     </div>
   );

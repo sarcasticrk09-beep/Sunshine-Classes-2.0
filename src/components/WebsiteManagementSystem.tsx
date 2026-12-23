@@ -67,6 +67,7 @@ import {
 import { StudyMaterial, BlogPost, StoreProduct, AuditLog, UserRole } from '../types';
 
 import { SEED_WMS_DATA } from '../data/wmsData';
+import { AnimatedAnnouncementBanner } from './common/AnimatedAnnouncementBanner';
 
 interface WebsiteManagementSystemProps {
   wmsData?: WMSData;
@@ -921,6 +922,7 @@ export const WebsiteManagementSystem: React.FC<WebsiteManagementSystemProps> = (
 
             <label className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer select-none">
               <input
+                id="checkbox-announcement-bar-enabled"
                 type="checkbox"
                 checked={wmsData.announcementBar.enabled}
                 onChange={e => onUpdateWMSData({
@@ -931,6 +933,42 @@ export const WebsiteManagementSystem: React.FC<WebsiteManagementSystemProps> = (
               />
               <span>{wmsData.announcementBar.enabled ? 'Bar Enabled' : 'Bar Disabled'}</span>
             </label>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-slate-50 dark:bg-slate-950/60">
+            <div className="px-3.5 py-2 flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400 border-b border-slate-200/80 dark:border-slate-800/80">
+              <span>Live Transition Preview</span>
+              <button
+                id="btn-toggle-announcement-preview"
+                type="button"
+                onClick={() => onUpdateWMSData({
+                  ...wmsData,
+                  announcementBar: { ...wmsData.announcementBar, enabled: !wmsData.announcementBar.enabled }
+                })}
+                className="text-amber-600 dark:text-amber-400 hover:underline font-semibold cursor-pointer"
+              >
+                {wmsData.announcementBar.enabled ? 'Preview Exit' : 'Preview Entrance'}
+              </button>
+            </div>
+            <AnimatedAnnouncementBanner
+              id="inline-preview-announcement-bar"
+              isVisible={wmsData.announcementBar.enabled}
+              style={{
+                backgroundColor: wmsData.announcementBar.backgroundColor,
+                color: wmsData.announcementBar.textColor,
+              }}
+              className="px-4 py-2.5 text-center text-xs font-semibold flex flex-wrap items-center justify-center gap-2"
+            >
+              <span>{wmsData.announcementBar.message}</span>
+              {wmsData.announcementBar.buttonText && (
+                <span className="underline font-bold">{wmsData.announcementBar.buttonText}</span>
+              )}
+            </AnimatedAnnouncementBanner>
+            {!wmsData.announcementBar.enabled && (
+              <p className="px-4 py-3 text-center text-xs text-slate-400 dark:text-slate-500">
+                Announcement bar is hidden. Enable it to preview the entrance animation.
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
@@ -2101,15 +2139,15 @@ export const WebsiteManagementSystem: React.FC<WebsiteManagementSystemProps> = (
                 }`}
               >
                 {/* Announcement Bar inside preview */}
-                {wmsData.announcementBar.enabled && (
-                  <div
-                    style={{ backgroundColor: wmsData.announcementBar.backgroundColor, color: wmsData.announcementBar.textColor }}
-                    className="p-2.5 text-center text-xs font-bold flex items-center justify-center gap-2"
-                  >
-                    <span>{wmsData.announcementBar.message}</span>
-                    <span className="underline font-black">{wmsData.announcementBar.buttonText}</span>
-                  </div>
-                )}
+                <AnimatedAnnouncementBanner
+                  id="preview-announcement-bar"
+                  isVisible={wmsData.announcementBar.enabled}
+                  style={{ backgroundColor: wmsData.announcementBar.backgroundColor, color: wmsData.announcementBar.textColor }}
+                  className="p-2.5 text-center text-xs font-bold flex items-center justify-center gap-2"
+                >
+                  <span>{wmsData.announcementBar.message}</span>
+                  <span className="underline font-black">{wmsData.announcementBar.buttonText}</span>
+                </AnimatedAnnouncementBanner>
 
                 {/* Header Navbar */}
                 <div className="p-4 border-b flex items-center justify-between bg-slate-900 text-white">

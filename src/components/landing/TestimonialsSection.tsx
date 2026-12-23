@@ -8,7 +8,8 @@ import {
   ChevronRight,
   MapPin,
   ExternalLink,
-  Quote
+  Quote,
+  MessageSquareQuote
 } from 'lucide-react';
 import { AnimatePresence, motion, PanInfo, useReducedMotion } from 'motion/react';
 import { Testimonial } from '../../types';
@@ -284,36 +285,36 @@ export const TestimonialsSection: React.FC<TestimonialsSectionProps> = ({
   return (
     <section
       id="section-testimonials-carousel"
-      className="py-8 sm:py-16 bg-white dark:bg-slate-900 border-b border-slate-200/60 dark:border-slate-800/60"
+      className="py-12 sm:py-20 bg-white dark:bg-slate-950 border-b border-slate-200/70 dark:border-slate-800/70"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-6 sm:space-y-8">
         {/* Header */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 sm:gap-6 border-b border-slate-100 dark:border-slate-800 pb-4 sm:pb-6">
-          <div className="space-y-1.5 sm:space-y-2 max-w-2xl text-left">
-            <span className="text-[10px] sm:text-xs font-black uppercase tracking-widest text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
-              <Star size={14} className="fill-amber-500 text-amber-500" />
-              <span>Student & Parent Reviews</span>
-            </span>
-            <h2 className="font-display text-xl sm:text-3xl font-black text-slate-900 dark:text-white">
-              Trusted by Parents & Students Across Pihani
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 sm:gap-6 border-b border-slate-200/80 dark:border-slate-800/80 pb-5 sm:pb-6">
+          <div className="space-y-1.5 max-w-2xl text-left">
+            <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
+              <MessageSquareQuote size={14} className="shrink-0" />
+              <span>Parent &amp; Student Testimonials</span>
+            </p>
+            <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white [text-wrap:balance]">
+              Trusted by families across Pihani
             </h2>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-              Swipe through verified feedback from Sunshine Classes students and live reviews from Google Maps.
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              Verified feedback from Sunshine Classes students, parents, and live Google Maps reviews.
             </p>
 
             {/* Live Google Maps Rating Summary & Direct Link */}
-            <div className="pt-1.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+            <div className="pt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
               <a
                 id="link-testimonials-google-maps-profile"
                 href={googleMapsReviewsHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 font-bold text-slate-800 dark:text-slate-200 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
+                className="inline-flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-200 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
               >
                 <MapPin size={14} className="text-amber-500 shrink-0" />
                 {hasGoogleRating ? (
                   <>
-                    <span className="font-black text-slate-900 dark:text-white">
+                    <span className="font-bold text-slate-900 dark:text-white tabular-nums">
                       {googleData?.rating?.toFixed(1)}
                     </span>
                     <span className="flex items-center gap-0.5" aria-hidden="true">
@@ -329,7 +330,7 @@ export const TestimonialsSection: React.FC<TestimonialsSectionProps> = ({
                         />
                       ))}
                     </span>
-                    <span className="text-slate-500 dark:text-slate-400 font-semibold">
+                    <span className="text-slate-500 dark:text-slate-400 font-medium tabular-nums">
                       ({googleData?.userRatingCount ?? googleReviews.length} on Google Maps)
                     </span>
                   </>
@@ -340,18 +341,23 @@ export const TestimonialsSection: React.FC<TestimonialsSectionProps> = ({
               </a>
 
               {googleReviews.length > 0 && siteReviews.length > 0 && (
-                <div className="inline-flex items-center gap-1 border-l border-slate-200 dark:border-slate-700 pl-3">
+                <div
+                  role="group"
+                  aria-label="Filter reviews by source"
+                  className="inline-flex items-center gap-1 border-l border-slate-200 dark:border-slate-700 pl-3"
+                >
                   <button
                     id="btn-testimonials-filter-all"
                     type="button"
+                    aria-pressed={sourceFilter === 'all'}
                     onClick={() => {
                       setSourceFilter('all');
                       setCurrentPage(0);
                     }}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
                       sourceFilter === 'all'
                         ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950'
-                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800'
                     }`}
                   >
                     All ({googleReviews.length + siteReviews.length})
@@ -359,14 +365,15 @@ export const TestimonialsSection: React.FC<TestimonialsSectionProps> = ({
                   <button
                     id="btn-testimonials-filter-google"
                     type="button"
+                    aria-pressed={sourceFilter === 'google'}
                     onClick={() => {
                       setSourceFilter('google');
                       setCurrentPage(0);
                     }}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
                       sourceFilter === 'google'
                         ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950'
-                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800'
                     }`}
                   >
                     Google Maps ({googleReviews.length})
@@ -376,24 +383,24 @@ export const TestimonialsSection: React.FC<TestimonialsSectionProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 shrink-0 w-full sm:w-auto">
             <a
               id="link-testimonials-write-google-review"
               href={googleMapsWriteHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-amber-400 text-slate-700 dark:text-slate-200 font-bold text-xs px-4 py-3 transition-all min-h-[44px]"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 font-semibold text-xs px-3.5 sm:px-4 py-2.5 transition-colors min-h-[42px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
             >
-              <MapPin size={15} className="text-amber-500" />
+              <MapPin size={14} className="text-amber-600 dark:text-amber-400 shrink-0" />
               <span>Rate on Google</span>
             </a>
             <button
               id="btn-homepage-write-review"
               type="button"
               onClick={() => setShowReviewModal(true)}
-              className="inline-flex items-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs px-5 py-3 shadow-md transition-all cursor-pointer min-h-[44px]"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs px-3.5 sm:px-4 py-2.5 transition-colors cursor-pointer min-h-[42px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
             >
-              <Plus size={16} />
+              <Plus size={15} className="shrink-0" />
               <span>Write a Review</span>
             </button>
           </div>
@@ -473,7 +480,7 @@ export const TestimonialsSection: React.FC<TestimonialsSectionProps> = ({
                     return (
                       <article
                         key={`${card.id}-${cardIdx}`}
-                        className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-6 flex flex-col justify-between gap-5 hover:border-amber-400/80 transition-colors shadow-xs min-h-[230px]"
+                        className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 p-6 flex flex-col justify-between gap-5 hover:border-slate-300 dark:hover:border-slate-700 transition-colors min-h-[220px]"
                       >
                         <div className="space-y-3">
                           <div className="flex items-center justify-between gap-2">

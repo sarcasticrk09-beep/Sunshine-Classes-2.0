@@ -149,6 +149,7 @@ import { initializeAndSeedDatabase, forceResetDatabase } from './services/initDb
 
 import { LogIn, Shield, Users, BookOpen, UserCheck, Key, LogOut, X, Sun, Moon, Eye, EyeOff, Cloud, CloudOff, RefreshCw, Bell, BellRing, Check, CheckCheck, AlertCircle, Mail, MessageSquare, Crown, Share2, MessageCircle, Copy, Phone } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { AnimatedAnnouncementBanner } from './components/common/AnimatedAnnouncementBanner';
 
 import { simpleSecureHash as secureHashHelper, verifyPassword } from './utils/security';
 
@@ -4024,35 +4025,36 @@ Sunshine Classes`;
         id="main-app-container"
         className="min-h-screen bg-slate-50 dark:bg-slate-950 relative flex flex-col justify-between max-w-full overflow-x-clip transition-colors duration-300"
       >
-      {gmpQuotaExceeded && (
-        <div
-          id="banner-gmp-quota-exceeded"
-          className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm flex items-center justify-center gap-3"
-        >
-          <span>
-            Google Maps Platform quota reached. If you are the app owner, visit{' '}
-            <a
-              id="link-gmp-quota-help"
-              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline font-semibold text-amber-950 hover:text-amber-800"
-            >
-              maps developer site
-            </a>{' '}
-            for instructions to update your account.
-          </span>
-          <button
-            id="btn-dismiss-gmp-quota-banner"
-            type="button"
-            onClick={() => setGmpQuotaExceeded(false)}
-            aria-label="Dismiss notice"
-            className="text-amber-800 hover:text-amber-950 p-1 rounded-md cursor-pointer"
+      <AnimatedAnnouncementBanner
+        id="banner-gmp-quota-exceeded"
+        role="alert"
+        isVisible={gmpQuotaExceeded}
+        wrapperClassName="sticky top-0 z-50"
+        className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center shadow-sm flex items-center justify-center gap-3"
+      >
+        <span>
+          Google Maps Platform quota reached. If you are the app owner, visit{' '}
+          <a
+            id="link-gmp-quota-help"
+            href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline font-semibold text-amber-950 hover:text-amber-800"
           >
-            <X size={14} />
-          </button>
-        </div>
-      )}
+            maps developer site
+          </a>{' '}
+          for instructions to update your account.
+        </span>
+        <button
+          id="btn-dismiss-gmp-quota-banner"
+          type="button"
+          onClick={() => setGmpQuotaExceeded(false)}
+          aria-label="Dismiss notice"
+          className="text-amber-800 hover:text-amber-950 p-1 rounded-md cursor-pointer"
+        >
+          <X size={14} />
+        </button>
+      </AnimatedAnnouncementBanner>
       {/* Primary ERP / Website Display Controller */}
       <div className="flex-1">
         <SEOHead />

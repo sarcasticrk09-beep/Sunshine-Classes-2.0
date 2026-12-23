@@ -48,30 +48,26 @@ import { trackCTAClick, trackContactClick } from './SEOHead';
 // Modular Landing Page Components
 import { Navbar } from './landing/Navbar';
 import { HeroSection } from './landing/HeroSection';
-import { QuickAccessHub } from './landing/QuickAccessHub';
-import { EcosystemFeatures } from './landing/EcosystemFeatures';
 import { CoursesSection } from './landing/CoursesSection';
 import { StudyMaterialShowcase } from './landing/StudyMaterialShowcase';
-import { SunshineStoreShowcase } from './landing/SunshineStoreShowcase';
 import { ToppersSection } from './landing/ToppersSection';
 import { TopperCard } from './merit/TopperCard';
-import { ResultsPage } from './landing/ResultsPage';
 import { FacultySection } from './landing/FacultySection';
-import { WhyChooseUsSection } from './landing/WhyChooseUsSection';
-import { FacultyPage } from './landing/FacultyPage';
 import { TestimonialsSection } from './landing/TestimonialsSection';
-import { FAQSection } from './landing/FAQSection';
 import { ContactSection } from './landing/ContactSection';
+import { QuickInquiryDrawer } from './landing/QuickInquiryDrawer';
 import { Footer } from './landing/Footer';
 import { MobileBottomNav } from './landing/MobileBottomNav';
-import { PublicStudyMaterialPage } from '../pages/PublicStudyMaterialPage';
 import { UNIVERSAL_COURSES, getCourseBySlug } from '../data/coursesData';
-import { CourseDirectoryPage } from './courses/CourseDirectoryPage';
-import { CourseDetailPage } from './courses/CourseDetailPage';
-import { AdmissionsPage } from './admissions/AdmissionsPage';
 import { CrashCourseLaunchModal } from './landing/CrashCourseLaunchModal';
-import { TeacherImpactAwardSection } from './landing/TeacherImpactAwardSection';
 import { CRASH_COURSE_POPUP_SESSION_KEY } from '../data/crashCourseAwardData';
+
+const PublicStudyMaterialPage = React.lazy(() => import('../pages/PublicStudyMaterialPage'));
+const ResultsPage = React.lazy(() => import('./landing/ResultsPage').then((m) => ({ default: m.ResultsPage })));
+const FacultyPage = React.lazy(() => import('./landing/FacultyPage').then((m) => ({ default: m.FacultyPage })));
+const CourseDirectoryPage = React.lazy(() => import('./courses/CourseDirectoryPage').then((m) => ({ default: m.CourseDirectoryPage })));
+const CourseDetailPage = React.lazy(() => import('./courses/CourseDetailPage').then((m) => ({ default: m.CourseDetailPage })));
+const AdmissionsPage = React.lazy(() => import('./admissions/AdmissionsPage').then((m) => ({ default: m.AdmissionsPage })));
 
 const WhatsAppIcon = ({ className = "w-5 h-5", size = 20 }: { className?: string; size?: number }) => (
   <svg 
@@ -160,6 +156,7 @@ export default function LandingPage({
   const activeSection = getSectionFromPath(location.pathname);
   const [isCourseNavLoading, setIsCourseNavLoading] = useState(false);
   const [isCrashCoursePopupOpen, setIsCrashCoursePopupOpen] = useState(false);
+  const [isCallbackDrawerOpen, setIsCallbackDrawerOpen] = useState(false);
 
   const handleCloseCrashCoursePopup = () => {
     setIsCrashCoursePopupOpen(false);
@@ -280,6 +277,8 @@ export default function LandingPage({
   const [contactMobile, setContactMobile] = useState('');
   const [contactClass, setContactClass] = useState('Class 10');
   const [contactNotes, setContactNotes] = useState('');
+  const [isContactSubmitting, setIsContactSubmitting] = useState(false);
+  const [contactError, setContactError] = useState<string | null>(null);
   const [isContactSubmitted, setIsContactSubmitted] = useState(false);
 
   // Admission Form States
@@ -351,15 +350,45 @@ export default function LandingPage({
     }
   };
 
-  const handleContactSubmit = (e: React.FormEvent) => {
+  const handleContactSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsContactSubmitted(true);
-    setTimeout(() => {
-      setIsContactSubmitted(false);
+    setContactError(null);
+    const cleanedMobile = contactMobile.replace(/\D/g, '');
+    if (contactName.trim().length < 2) {
+      setContactError('Please enter your full name.');
+      return;
+    }
+    if (!/^[0-9]{10}$/.test(cleanedMobile)) {
+      setContactError('Please enter a valid 10-digit mobile number.');
+      return;
+    }
+
+    setIsContactSubmitting(true);
+    try {
+      const response = await fetch('/api/support-tickets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          studentName: contactName.trim(),
+          mobile: cleanedMobile,
+          className: contactClass,
+          errorMessage: 'CONTACT_INQUIRY',
+          notes: contactNotes.trim()
+        })
+      });
+      const res = await response.json();
+      if (!response.ok || res.status !== 'success') {
+        throw new Error(res.message || 'Could not submit inquiry.');
+      }
+      setIsContactSubmitted(true);
       setContactName('');
       setContactMobile('');
       setContactNotes('');
-    }, 4000);
+    } catch (err) {
+      setContactError(err instanceof Error ? err.message : 'Network error. Please call or message us on WhatsApp.');
+    } finally {
+      setIsContactSubmitting(false);
+    }
   };
 
   const handleAdmissionSubmit = async (e: React.FormEvent) => {
@@ -491,18 +520,13 @@ export default function LandingPage({
 
       {/* Main Dynamic View Switching Block */}
       <main className="flex-1">
-        {/* VIEW 1: HOME (Redesigned Mobile-First Ecosystem) */}
+        {/* VIEW 1: HOME (5-Section Editorial Layout) */}
         {activeSection === 'home' && (
           <div className="w-full max-w-full overflow-x-hidden space-y-0">
             <HeroSection
               onNavigateSection={(sec) => setActiveSection(sec as any)}
+              onOpenCallbackDrawer={() => setIsCallbackDrawerOpen(true)}
             />
-
-            <QuickAccessHub
-              onNavigateSection={(sec) => setActiveSection(sec as any)}
-            />
-
-            <EcosystemFeatures />
 
             <CoursesSection
               onSelectClassForAdmission={(cls) => {
@@ -524,44 +548,35 @@ export default function LandingPage({
               onNavigateResources={() => navigate('/resources')}
             />
 
-            <SunshineStoreShowcase
-              onNavigateStore={() => setActiveSection('store' as any)}
-            />
-
-            <ToppersSection 
-              toppers={toppers} 
+            <ToppersSection
+              toppers={toppers}
               onNavigateResults={() => setActiveSection('results' as any)}
             />
-
-            <TeacherImpactAwardSection
-              onOpenCrashCourse={() => setIsCrashCoursePopupOpen(true)}
-            />
-
-            <WhyChooseUsSection strengths={strengths} />
 
             <TestimonialsSection
               testimonials={testimonials}
               onSubmitReview={onAddReview}
             />
 
-            <FAQSection />
-
-            <ContactSection 
+            <ContactSection
               onNavigateSection={(sec) => setActiveSection(sec as any)}
+              onOpenCallbackDrawer={() => setIsCallbackDrawerOpen(true)}
             />
           </div>
         )}
 
         {/* DEDICATED FACULTY & MENTORS PAGE */}
         {activeSection === 'faculty' && (
-          <FacultyPage
-            founders={founders}
-            onNavigateSection={(sec) => setActiveSection(sec as any)}
-            onSelectClassForAdmission={(cls) => {
-              setAdmClass(cls);
-              navigate('/enroll');
-            }}
-          />
+          <React.Suspense fallback={<div className="py-20 text-center text-sm font-medium text-slate-500 dark:text-slate-400">Loading faculty directory...</div>}>
+            <FacultyPage
+              founders={founders}
+              onNavigateSection={(sec) => setActiveSection(sec as any)}
+              onSelectClassForAdmission={(cls) => {
+                setAdmClass(cls);
+                navigate('/enroll');
+              }}
+            />
+          </React.Suspense>
         )}
 
         {/* VIEW 2: ABOUT US */}
@@ -634,9 +649,36 @@ export default function LandingPage({
 
           if (currentCourse) {
             return (
-              <CourseDetailPage
+              <React.Suspense fallback={<div className="py-20 text-center text-sm font-medium text-slate-500 dark:text-slate-400">Loading course details...</div>}>
+                <CourseDetailPage
+                  isLoading={isCourseNavLoading}
+                  course={currentCourse}
+                  onNavigateSection={(sec) => {
+                    if (sec.startsWith('courses/')) {
+                      navigate(`/${sec}`);
+                    } else {
+                      setActiveSection(sec as any);
+                    }
+                  }}
+                  onSelectClassForAdmission={(className) => {
+                    setAdmClass(className);
+                    navigate('/enroll');
+                  }}
+                  onExploreCourse={(slug) => navigate(`/courses/${slug}`)}
+                />
+              </React.Suspense>
+            );
+          }
+
+          return (
+            <React.Suspense fallback={<div className="py-20 text-center text-sm font-medium text-slate-500 dark:text-slate-400">Loading courses...</div>}>
+              <CourseDirectoryPage
                 isLoading={isCourseNavLoading}
-                course={currentCourse}
+                onExploreCourse={(slug) => navigate(`/courses/${slug}`)}
+                onSelectClassForAdmission={(className) => {
+                  setAdmClass(className);
+                  navigate('/enroll');
+                }}
                 onNavigateSection={(sec) => {
                   if (sec.startsWith('courses/')) {
                     navigate(`/${sec}`);
@@ -644,23 +686,49 @@ export default function LandingPage({
                     setActiveSection(sec as any);
                   }
                 }}
-                onSelectClassForAdmission={(className) => {
-                  setAdmClass(className);
-                  navigate('/enroll');
-                }}
-                onExploreCourse={(slug) => navigate(`/courses/${slug}`)}
+                onOpenCallbackDrawer={() => setIsCallbackDrawerOpen(true)}
               />
-            );
-          }
+            </React.Suspense>
+          );
+        })()}
 
-          return (
-            <CourseDirectoryPage
-              isLoading={isCourseNavLoading}
-              onExploreCourse={(slug) => navigate(`/courses/${slug}`)}
-              onSelectClassForAdmission={(className) => {
-                setAdmClass(className);
-                navigate('/enroll');
-              }}
+        {/* VIEW 4: ONLINE ADMISSIONS FORM */}
+        {activeSection === 'admissions' && (
+          <React.Suspense fallback={<div className="py-20 text-center text-sm font-medium text-slate-500 dark:text-slate-400">Loading admission form...</div>}>
+            <AdmissionsPage
+              admName={admName}
+              setAdmName={setAdmName}
+              admDob={admDob}
+              setAdmDob={setAdmDob}
+              admGender={admGender}
+              setAdmGender={setAdmGender}
+              admClass={admClass}
+              setAdmClass={setAdmClass}
+              admPrevSchool={admPrevSchool}
+              setAdmPrevSchool={setAdmPrevSchool}
+              admAadhar={admAadhar}
+              setAdmAadhar={setAdmAadhar}
+              admFather={admFather}
+              setAdmFather={setAdmFather}
+              admMother={admMother}
+              setAdmMother={setAdmMother}
+              admPhone={admMobile}
+              setAdmPhone={setAdmMobile}
+              admWhatsapp={admWhatsapp}
+              setAdmWhatsapp={setAdmWhatsapp}
+              admEmail={admEmail}
+              setAdmEmail={setAdmEmail}
+              admAddress={admAddress}
+              setAdmAddress={setAdmAddress}
+              admBatch={admBatch}
+              setAdmBatch={setAdmBatch}
+              admTiming={admTiming}
+              setAdmTiming={setAdmTiming}
+              admPhotoUrl={admPhotoUrl}
+              setAdmPhotoUrl={setAdmPhotoUrl}
+              generatedAdmId={generatedAdmId}
+              handleAdmissionSubmit={handleAdmissionSubmit}
+              subConfig={subConfig}
               onNavigateSection={(sec) => {
                 if (sec.startsWith('courses/')) {
                   navigate(`/${sec}`);
@@ -668,82 +736,46 @@ export default function LandingPage({
                   setActiveSection(sec as any);
                 }
               }}
+              resetForm={handleResetAdmissionForm}
+              admError={admError}
+              isAdmLoading={isAdmLoading}
             />
-          );
-        })()}
-
-        {/* VIEW 4: ONLINE ADMISSIONS FORM */}
-        {activeSection === 'admissions' && (
-          <AdmissionsPage
-            admName={admName}
-            setAdmName={setAdmName}
-            admDob={admDob}
-            setAdmDob={setAdmDob}
-            admGender={admGender}
-            setAdmGender={setAdmGender}
-            admClass={admClass}
-            setAdmClass={setAdmClass}
-            admPrevSchool={admPrevSchool}
-            setAdmPrevSchool={setAdmPrevSchool}
-            admAadhar={admAadhar}
-            setAdmAadhar={setAdmAadhar}
-            admFather={admFather}
-            setAdmFather={setAdmFather}
-            admMother={admMother}
-            setAdmMother={setAdmMother}
-            admPhone={admMobile}
-            setAdmPhone={setAdmMobile}
-            admWhatsapp={admWhatsapp}
-            setAdmWhatsapp={setAdmWhatsapp}
-            admEmail={admEmail}
-            setAdmEmail={setAdmEmail}
-            admAddress={admAddress}
-            setAdmAddress={setAdmAddress}
-            admBatch={admBatch}
-            setAdmBatch={setAdmBatch}
-            admTiming={admTiming}
-            setAdmTiming={setAdmTiming}
-            admPhotoUrl={admPhotoUrl}
-            setAdmPhotoUrl={setAdmPhotoUrl}
-            generatedAdmId={generatedAdmId}
-            handleAdmissionSubmit={handleAdmissionSubmit}
-            subConfig={subConfig}
-            onNavigateSection={(sec) => {
-              if (sec.startsWith('courses/')) {
-                navigate(`/${sec}`);
-              } else {
-                setActiveSection(sec as any);
-              }
-            }}
-            resetForm={handleResetAdmissionForm}
-            admError={admError}
-            isAdmLoading={isAdmLoading}
-          />
+          </React.Suspense>
         )}
 
         {/* VIEW 5: UNIFIED RESULTS & ACADEMIC HONOR ROLL PAGE */}
         {activeSection === 'results' && (
-          <ResultsPage
-            toppers={toppers}
-            testimonials={testimonials}
-            onEnrollClick={(cls) => {
-              if (cls) setAdmClass(cls);
-              navigate('/enroll');
-            }}
-            onSubmitReview={onAddReview}
-          />
+          <React.Suspense fallback={<div className="py-20 text-center text-sm font-medium text-slate-500 dark:text-slate-400">Loading board results...</div>}>
+            <ResultsPage
+              toppers={toppers}
+              testimonials={testimonials}
+              onEnrollClick={(cls) => {
+                if (cls) setAdmClass(cls);
+                navigate('/enroll');
+              }}
+              onSubmitReview={onAddReview}
+            />
+          </React.Suspense>
         )}
 
         {/* VIEW: STUDY NOTES & RESOURCES HUB (Sprint 3 Study Material Portal) */}
         {activeSection === 'resources' && (
           <div className="animate-fade-in -mx-4 -my-12">
-            <PublicStudyMaterialPage
-              currentUser={currentUser}
-              onNavigateSection={(sec) => setActiveSection(sec as any)}
-              cmsMaterials={studyMaterials}
-              onOpenLoginModal={() => navigate('/login/student')}
-              embeddedInLayout={true}
-            />
+            <React.Suspense
+              fallback={
+                <div className="py-20 text-center text-sm font-medium text-slate-500 dark:text-slate-400">
+                  Loading study resources...
+                </div>
+              }
+            >
+              <PublicStudyMaterialPage
+                currentUser={currentUser}
+                onNavigateSection={(sec) => setActiveSection(sec as any)}
+                cmsMaterials={studyMaterials}
+                onOpenLoginModal={() => navigate('/login/student')}
+                embeddedInLayout={true}
+              />
+            </React.Suspense>
           </div>
         )}
 
@@ -796,188 +828,265 @@ export default function LandingPage({
 
         {/* VIEW 8: CONTACT US & INQUIRY */}
         {activeSection === 'contact' && (
-          <div className="mx-auto max-w-7xl px-4 py-12 grid gap-12 md:grid-cols-12">
-            <div className="md:col-span-5 space-y-6">
-              <span className="text-xs font-black uppercase text-brand-orange tracking-widest block mb-1">Visit Campus</span>
-              <h3 className="font-display text-3xl font-black text-slate-800">Our Office & Help Desk</h3>
-              <p className="text-xs text-slate-500 leading-relaxed">
-                We welcome parent inquiry visits and walk-ins between our office operating cycles. Feel free to contact us over calling dial or schedule a campus walkthrough.
-              </p>
-
-              <div className="space-y-4 text-xs text-slate-600">
-                <div className="flex items-start gap-2.5">
-                  <MapPin className="text-brand-orange flex-shrink-0" size={16} />
-                  <div>
-                    <strong>Campus Address:</strong>
-                    <p className="text-slate-500 mt-0.5">Mohalla Mishrana, Opposite Subhash Park, Pihani, Hardoi, Uttar Pradesh (Pin: 241406)</p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-2.5">
-                  <Clock className="text-brand-orange flex-shrink-0" size={16} />
-                  <div>
-                    <strong>Office Operating Cycles:</strong>
-                    <p className="text-slate-500 mt-0.5">10:00 AM to 07:00 PM (Monday to Sunday)</p>
-                  </div>
-                </div>
+          <div id="contact-page-container" className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 sm:py-12 space-y-6 sm:space-y-10">
+            <header className="border-b border-slate-200 dark:border-slate-800 pb-4 sm:pb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+              <div className="space-y-1.5 max-w-2xl">
+                <p className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold text-amber-600 dark:text-amber-400">
+                  <MapPin size={14} className="shrink-0" />
+                  <span>Contact &amp; Helpdesk</span>
+                </p>
+                <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-slate-900 dark:text-white [text-wrap:balance]">
+                  Office &amp; Parent Inquiry Desk
+                </h1>
+                <p className="text-xs sm:text-[15px] text-slate-600 dark:text-slate-400">
+                  Visit our Pihani campus, call directly, or send an inquiry below.
+                </p>
               </div>
+              <button
+                id="btn-contact-page-quick-callback"
+                type="button"
+                onClick={() => setIsCallbackDrawerOpen(true)}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs px-4 py-2.5 transition-colors cursor-pointer shrink-0 min-h-[40px] w-full sm:w-auto"
+              >
+                <Phone size={14} />
+                <span>Request Quick Callback</span>
+              </button>
+            </header>
 
-              {/* Real social and call integration buttons */}
-              <div className="space-y-2 pt-2">
-                <span className="text-[11px] font-bold text-slate-400 block uppercase tracking-wider">Quick Connect Channels</span>
+            <div className="grid gap-6 lg:gap-10 md:grid-cols-12 items-start">
+              <div className="md:col-span-5 space-y-5">
+                <div className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 divide-y divide-slate-200/80 dark:divide-slate-800/80">
+                  <div className="p-4 flex items-start gap-3">
+                    <MapPin className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" size={17} />
+                    <div className="space-y-0.5 text-xs">
+                      <p className="font-semibold text-slate-900 dark:text-white">Campus Address</p>
+                      <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+                        Mohalla Mishrana, Opp. Subhash Park, Pihani, Hardoi, Uttar Pradesh 241406
+                      </p>
+                    </div>
+                  </div>
+                  <div className="p-4 flex items-start gap-3">
+                    <Clock className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" size={17} />
+                    <div className="space-y-0.5 text-xs">
+                      <p className="font-semibold text-slate-900 dark:text-white">Office Hours</p>
+                      <p className="text-slate-600 dark:text-slate-400">10:00 AM – 7:00 PM · Monday to Sunday</p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Quick Connect Channels */}
                 <div className="grid grid-cols-2 gap-2.5">
                   <a
+                    id="link-contact-page-phone"
                     href="tel:+918707738284"
-                    className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-blue-50/20 hover:border-blue-200 p-3 transition-all group cursor-pointer"
+                    className="flex items-center gap-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 hover:border-amber-400 p-3 transition-colors min-w-0"
                   >
-                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-600 group-hover:scale-105 transition-all">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-400 shrink-0">
                       <Phone size={15} />
                     </div>
-                    <div>
-                      <span className="text-[10px] font-bold text-slate-400 block uppercase tracking-wider">Voice Call</span>
-                      <span className="text-[11px] font-extrabold text-slate-700">8707738284</span>
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 block">Call</span>
+                      <span className="text-xs font-bold text-slate-900 dark:text-white tabular-nums truncate block">8707738284</span>
                     </div>
                   </a>
 
                   <a
+                    id="link-contact-page-whatsapp"
                     href="https://wa.me/919161586254?text=Hello!%20I%20want%20to%20inquire%20about%20Sunshine%20Classes%20tuitions."
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-2.5 rounded-xl border border-emerald-100 bg-emerald-50/15 hover:bg-emerald-50/40 hover:border-emerald-300 p-3 transition-all group cursor-pointer"
+                    className="flex items-center gap-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 hover:border-emerald-400 p-3 transition-colors min-w-0"
                   >
-                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-emerald-600 group-hover:scale-105 transition-all">
-                      <WhatsAppIcon size={15} className="text-emerald-600" />
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 shrink-0">
+                      <WhatsAppIcon size={15} />
                     </div>
-                    <div>
-                      <span className="text-[10px] font-bold text-emerald-600 block uppercase tracking-wider">WhatsApp</span>
-                      <span className="text-[11px] font-extrabold text-slate-700">9161586254</span>
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 block">WhatsApp</span>
+                      <span className="text-xs font-bold text-slate-900 dark:text-white tabular-nums truncate block">9161586254</span>
                     </div>
                   </a>
 
                   <a
+                    id="link-contact-page-facebook"
                     href="https://facebook.com/sunshineclassespihani"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-blue-50/15 hover:border-blue-300 p-3 transition-all group cursor-pointer"
+                    className="flex items-center gap-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 hover:border-blue-400 p-3 transition-colors min-w-0"
                   >
-                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-blue-700 group-hover:scale-105 transition-all">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-500/10 text-blue-700 dark:text-blue-400 shrink-0">
                       <Facebook size={15} />
                     </div>
-                    <div>
-                      <span className="text-[10px] font-bold text-slate-400 block uppercase tracking-wider">Facebook</span>
-                      <span className="text-[11px] font-extrabold text-slate-700">@sunshine...</span>
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 block">Facebook</span>
+                      <span className="text-xs font-bold text-slate-900 dark:text-white truncate block">@sunshine...</span>
                     </div>
                   </a>
 
                   <a
+                    id="link-contact-page-instagram"
                     href="https://instagram.com/sunshineclassespihani"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-pink-50/15 hover:border-pink-300 p-3 transition-all group cursor-pointer"
+                    className="flex items-center gap-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 hover:border-pink-400 p-3 transition-colors min-w-0"
                   >
-                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-pink-600 group-hover:scale-105 transition-all">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-pink-500/10 text-pink-700 dark:text-pink-400 shrink-0">
                       <Instagram size={15} />
                     </div>
-                    <div>
-                      <span className="text-[10px] font-bold text-slate-400 block uppercase tracking-wider">Instagram</span>
-                      <span className="text-[11px] font-extrabold text-slate-700">@sunshine...</span>
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 block">Instagram</span>
+                      <span className="text-xs font-bold text-slate-900 dark:text-white truncate block">@sunshine...</span>
                     </div>
+                  </a>
+                </div>
+
+                {/* Google Maps Embed */}
+                <div className="rounded-xl border border-slate-200/80 dark:border-slate-800/80 overflow-hidden h-52 sm:h-60 bg-slate-100 dark:bg-slate-900 relative">
+                  <iframe
+                    title="Sunshine Classes Pihani Location Map"
+                    src="https://maps.google.com/maps?q=Sunshine%20Classes,%20Pihani,%20Hardoi,%20Uttar%20Pradesh%20241406&t=&z=16&ie=UTF8&iwloc=&output=embed"
+                    className="w-full h-full border-0"
+                    allowFullScreen={true}
+                    loading="lazy"
+                    referrerPolicy="no-referrer-when-downgrade"
+                  ></iframe>
+                  <a
+                    id="link-contact-open-maps"
+                    href="https://maps.app.goo.gl/Z7BuSwoBFkvghk5e8"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="absolute top-2.5 right-2.5 bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 text-[11px] font-semibold shadow-sm hover:border-amber-400 transition-colors"
+                  >
+                    <MapPin size={12} className="text-amber-600 dark:text-amber-400" />
+                    <span>Open Maps</span>
+                    <ExternalLink size={11} />
                   </a>
                 </div>
               </div>
 
-              {/* Real Google Maps interactive iframe */}
-              <div className="rounded-2xl border border-slate-200 overflow-hidden shadow-sm h-64 bg-slate-100 relative group">
-                <iframe
-                  title="Sunshine Classes Pihani Location Map"
-                  src="https://maps.google.com/maps?q=Sunshine%20Classes,%20Pihani,%20Hardoi,%20Uttar%20Pradesh%20241406&t=&z=16&ie=UTF8&iwloc=&output=embed"
-                  className="w-full h-full border-0"
-                  allowFullScreen={true}
-                  loading="lazy"
-                  referrerPolicy="no-referrer-when-downgrade"
-                ></iframe>
-                <div className="absolute bottom-3 left-3 bg-white/95 dark:bg-slate-900/95 backdrop-blur px-2.5 py-1.5 rounded-lg shadow-md border border-slate-200/60 dark:border-slate-800/60 flex items-center gap-1.5 text-[10px] font-bold text-slate-700 dark:text-slate-200">
-                  <MapPin size={12} className="text-brand-orange animate-pulse" />
-                  <span>Sunshine Classes, Pihani</span>
-                </div>
-                <a
-                  href="https://maps.app.goo.gl/Z7BuSwoBFkvghk5e8"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="absolute top-3 right-3 bg-brand-orange hover:bg-indigo-700 text-white px-2.5 py-1.5 rounded-lg shadow-md flex items-center gap-1.5 text-[9px] font-black tracking-wider uppercase cursor-pointer transition-all duration-300 transform hover:scale-105"
-                >
-                  <MapPin size={11} />
-                  <span>Open Maps</span>
-                  <ExternalLink size={10} />
-                </a>
-              </div>
-            </div>
+              {/* Inquiry Form */}
+              <div className="md:col-span-7 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 p-5 sm:p-7">
+                <h2 className="font-display font-bold text-lg text-slate-900 dark:text-white">
+                  Send an Inquiry
+                </h2>
+                <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 mb-5">
+                  Ask about batch timings, monthly fees, or demo classes. Our desk will follow up shortly.
+                </p>
 
-            {/* Offline inquiry desk form */}
-            <div className="md:col-span-7 rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm">
-              <h3 className="font-display font-bold text-base text-slate-800 mb-2">Send Inquiry Dispatch</h3>
-              <p className="text-xs text-slate-500 mb-6 font-medium">Have a doubt? Enter parameters. Desk receptionist will follow up on WhatsApp within 12 hours.</p>
+                {!isContactSubmitted ? (
+                  <form onSubmit={handleContactSubmit} className="space-y-4">
+                    <div className="grid gap-3.5 sm:grid-cols-2">
+                      <div>
+                        <label htmlFor="contact-input-name" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                          Full Name
+                        </label>
+                        <input
+                          id="contact-input-name"
+                          type="text"
+                          required
+                          value={contactName}
+                          onChange={(e) => setContactName(e.target.value)}
+                          placeholder="e.g. Sanjay Singh"
+                          className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 outline-none focus:border-amber-500 min-h-[42px]"
+                        />
+                      </div>
 
-              {!isContactSubmitted ? (
-                <form onSubmit={handleContactSubmit} className="space-y-4">
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div>
-                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">Your Full Name</label>
-                      <input
-                        id="contact-input-name"
-                        type="text"
-                        required
-                        value={contactName}
-                        onChange={(e) => setContactName(e.target.value)}
-                        placeholder="e.g. Sanjay Singh"
-                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-800 outline-none focus:border-brand-blue focus:bg-white"
-                      />
+                      <div>
+                        <label htmlFor="contact-input-mobile" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                          Mobile Number
+                        </label>
+                        <input
+                          id="contact-input-mobile"
+                          type="tel"
+                          inputMode="numeric"
+                          maxLength={10}
+                          required
+                          value={contactMobile}
+                          onChange={(e) => setContactMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                          placeholder="10-digit number"
+                          className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 outline-none focus:border-amber-500 tabular-nums min-h-[42px]"
+                        />
+                      </div>
                     </div>
 
                     <div>
-                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">Calling Mobile</label>
-                      <input
-                        id="contact-input-mobile"
-                        type="tel"
-                        required
-                        value={contactMobile}
-                        onChange={(e) => setContactMobile(e.target.value)}
-                        placeholder="e.g. 9161586254"
-                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-800 outline-none focus:border-brand-blue focus:bg-white"
-                      />
+                      <label htmlFor="contact-select-class" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Class
+                      </label>
+                      <select
+                        id="contact-select-class"
+                        value={contactClass}
+                        onChange={(e) => setContactClass(e.target.value)}
+                        className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-amber-500 min-h-[42px]"
+                      >
+                        {['Class 10', 'Class 9', 'Class 8', 'Class 7', 'Class 6', 'Class 5', 'Class 4', 'Class 3', 'Class 2', 'Class 1'].map((cls) => (
+                          <option key={cls} value={cls}>{cls}</option>
+                        ))}
+                      </select>
                     </div>
-                  </div>
 
-                  <div>
-                    <label className="mb-1.5 block text-xs font-semibold text-slate-700">What is your query details?</label>
-                    <textarea
-                      id="contact-ta-notes"
-                      required
-                      rows={4}
-                      value={contactNotes}
-                      onChange={(e) => setContactNotes(e.target.value)}
-                      placeholder="Ask about pre-board mock schedules, tuition slot availability, or discount parameters..."
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-800 outline-none focus:border-brand-blue focus:bg-white"
-                    ></textarea>
-                  </div>
+                    <div>
+                      <label htmlFor="contact-ta-notes" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Message
+                      </label>
+                      <textarea
+                        id="contact-ta-notes"
+                        required
+                        rows={4}
+                        value={contactNotes}
+                        onChange={(e) => setContactNotes(e.target.value)}
+                        placeholder="Ask about batch availability, syllabus, or monthly fees..."
+                        className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 outline-none focus:border-amber-500"
+                      ></textarea>
+                    </div>
 
-                  <div className="flex justify-end">
+                    {contactError && (
+                      <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
+                        {contactError}
+                      </p>
+                    )}
+
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 pt-1">
+                      <a
+                        id="link-contact-form-whatsapp"
+                        href={`https://wa.me/919161586254?text=${encodeURIComponent(`Hello! I want to inquire for ${contactClass}.${contactNotes ? ` ${contactNotes}` : ''}`)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline min-h-[38px]"
+                      >
+                        <WhatsAppIcon size={14} />
+                        <span>Or message directly on WhatsApp</span>
+                      </a>
+
+                      <button
+                        id="btn-contact-submit"
+                        type="submit"
+                        disabled={isContactSubmitting}
+                        className="rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-950 px-6 py-2.5 text-sm font-semibold transition-colors cursor-pointer min-h-[42px]"
+                      >
+                        {isContactSubmitting ? 'Sending...' : 'Send Inquiry'}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="text-center py-10 space-y-3">
+                    <CheckCircle size={32} className="text-emerald-600 dark:text-emerald-400 mx-auto" />
+                    <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                      Inquiry received
+                    </h3>
+                    <p className="text-xs text-slate-600 dark:text-slate-400">
+                      Thank you for reaching out. Our admission desk will contact you shortly.
+                    </p>
                     <button
-                      id="btn-contact-submit"
-                      type="submit"
-                      className="rounded-xl bg-brand-blue hover:bg-brand-blue-hover text-white px-5 py-2.5 text-xs font-bold shadow-md transition-all"
+                      id="btn-contact-send-another"
+                      type="button"
+                      onClick={() => setIsContactSubmitted(false)}
+                      className="text-xs font-semibold text-amber-700 dark:text-amber-400 hover:underline cursor-pointer"
                     >
-                      Disptach Enquiry
+                      Send another message
                     </button>
                   </div>
-                </form>
-              ) : (
-                <div className="text-center py-12 space-y-3">
-                  <CheckCircle size={32} className="text-green-500 mx-auto" />
-                  <h4 className="text-xs font-bold text-slate-800">Inquiry Dispatch Logged!</h4>
-                  <p className="text-xs text-slate-500">Neha Sharma (Desk Registrar) will contact you over dial shortly.</p>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -988,6 +1097,13 @@ export default function LandingPage({
 
       {/* Sticky Mobile Bottom Navigation Bar */}
       <MobileBottomNav activeSection={activeSection} setActiveSection={setActiveSection} />
+
+      {/* QUICK CALLBACK & WHATSAPP INQUIRY DRAWER */}
+      <QuickInquiryDrawer
+        isOpen={isCallbackDrawerOpen}
+        onClose={() => setIsCallbackDrawerOpen(false)}
+        defaultClass={admClass}
+      />
 
       {/* CLASS 10 BOARD EXAM CRASH COURSE LAUNCH POP-UP */}
       <CrashCourseLaunchModal

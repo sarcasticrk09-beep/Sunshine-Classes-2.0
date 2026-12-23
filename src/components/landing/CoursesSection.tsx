@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { School, ArrowRight, Sparkles, CheckCircle2 } from 'lucide-react';
+import { ArrowRight, GraduationCap } from 'lucide-react';
 import { UNIVERSAL_COURSES, UniversalCourse } from '../../data/coursesData';
 import { CourseCard } from '../courses/CourseCard';
 
@@ -15,11 +15,11 @@ interface CoursesSectionProps {
   onExploreCourse?: (slug: string) => void;
 }
 
-export const CoursesSection: React.FC<CoursesSectionProps> = ({ 
+export const CoursesSection: React.FC<CoursesSectionProps> = ({
   courses = UNIVERSAL_COURSES,
   onSelectClassForAdmission,
   onNavigateSection,
-  onExploreCourse 
+  onExploreCourse
 }) => {
   const handleExplore = (slug: string) => {
     if (onExploreCourse) {
@@ -29,37 +29,58 @@ export const CoursesSection: React.FC<CoursesSectionProps> = ({
     }
   };
 
-  // Select 3-4 administrator-featured programs for homepage conversion
+  // Select 4 administrator-featured programs for the homepage overview
   const featuredPrograms = courses
     .filter(c => c.status !== 'DRAFT')
     .filter(c => {
       if (c.isFeatured !== undefined) return c.isFeatured;
-      // Default fallback: Class 10, Class 9, Class 8, Class 5
       return c.classNumber === 10 || c.classNumber === 9 || c.classNumber === 8 || c.classNumber === 5;
     })
-    .sort((a, b) => (b.classNumber - a.classNumber))
+    .sort((a, b) => b.classNumber - a.classNumber)
     .slice(0, 4);
 
+  const handleViewAll = () => {
+    if (onNavigateSection) {
+      onNavigateSection('courses');
+    } else {
+      handleExplore('class-10');
+    }
+  };
+
   return (
-    <section id="courses-preview" className="py-6 sm:py-16 bg-white dark:bg-slate-900 border-b border-slate-200/60 dark:border-slate-800/60">
-      <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 space-y-6 sm:space-y-12">
-        
-        {/* Section Header */}
-        <div className="text-center max-w-2xl mx-auto space-y-1.5 sm:space-y-2.5">
-          <span className="text-[11px] sm:text-xs font-black uppercase tracking-widest text-amber-600 dark:text-amber-400 inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20">
-            <Sparkles size={13} className="text-amber-500" />
-            <span>Featured Programs</span>
-          </span>
-          <h2 className="font-display text-xl sm:text-3xl lg:text-4xl font-black text-slate-900 dark:text-white tracking-tight">
-            Flagship Classroom Programs
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-medium leading-relaxed">
-            Discover our most popular tuition batches designed for conceptual clarity, board exam mastery, and individual student care.
-          </p>
+    <section
+      id="courses-preview"
+      className="py-7 sm:py-16 lg:py-20 bg-slate-50/70 dark:bg-slate-900/40 border-b border-slate-200/70 dark:border-slate-800/70"
+    >
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-3.5 sm:space-y-8">
+        {/* Compact Editorial Header */}
+        <div className="flex items-start sm:items-end justify-between gap-3 border-b border-slate-200/80 dark:border-slate-800/80 pb-3 sm:pb-5">
+          <div className="space-y-0.5 sm:space-y-1.5 min-w-0 max-w-2xl">
+            <p className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold text-amber-600 dark:text-amber-400">
+              <GraduationCap size={13} className="shrink-0 sm:w-[14px] sm:h-[14px]" />
+              <span>Courses &amp; Batches</span>
+            </p>
+            <h2 className="font-display text-lg sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white leading-tight [text-wrap:balance]">
+              Flagship Classroom Programs
+            </h2>
+            <p className="hidden sm:block text-sm text-slate-600 dark:text-slate-400">
+              Focused tuition batches built for conceptual clarity, regular testing, and individual attention.
+            </p>
+          </div>
+
+          <button
+            id="btn-homepage-view-all-courses-mobile"
+            type="button"
+            onClick={handleViewAll}
+            className="sm:hidden inline-flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-400 whitespace-nowrap shrink-0 cursor-pointer min-h-[34px] mt-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded-md"
+          >
+            <span>All courses</span>
+            <ArrowRight size={13} className="shrink-0" />
+          </button>
         </div>
 
-        {/* Concise Featured 3-4 Cards Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-6">
+        {/* Compact Stacked Cards on Mobile | 2–4 Column Grid on Desktop */}
+        <div className="flex flex-col gap-2 sm:grid sm:grid-cols-2 lg:grid-cols-4 sm:gap-5">
           {featuredPrograms.map((course) => (
             <CourseCard
               key={course.id}
@@ -71,32 +92,26 @@ export const CoursesSection: React.FC<CoursesSectionProps> = ({
           ))}
         </div>
 
-        {/* High-Conversion CTA Banner Linking to Full Directory */}
-        <div className="rounded-2xl sm:rounded-3xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-indigo-950/5 p-4 sm:p-8 flex flex-col md:flex-row items-center justify-between gap-4 sm:gap-6 shadow-xs">
-          <div className="space-y-1.5 sm:space-y-2 text-center md:text-left">
-            <div className="inline-flex items-center justify-center md:justify-start gap-1.5 text-xs font-bold text-amber-700 dark:text-amber-400">
-              <CheckCircle2 size={15} className="text-amber-500 shrink-0" />
-              <span>Complete Class 1 to 10 Academic Coverage</span>
-            </div>
-            <h3 className="font-display font-black text-lg sm:text-2xl text-slate-900 dark:text-white">
-              Looking for Primary Wing (Class 1-4) or Middle School Batches?
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 max-w-xl font-medium">
-              We offer dedicated tuition batches for all classes with transparent monthly fees starting from ₹500/month.
-            </p>
-          </div>
+        {/* Quiet Inline Link Row */}
+        <div className="pt-2.5 sm:pt-6 border-t border-slate-200/80 dark:border-slate-800/80 flex flex-row items-center justify-between gap-2.5">
+          <p className="text-[11px] sm:text-sm text-slate-600 dark:text-slate-400 tabular-nums leading-snug">
+            <span className="sm:hidden">Classes 1–10 · From ₹500/mo</span>
+            <span className="hidden sm:inline">
+              Complete Class 1 to 10 coverage with monthly fees starting from ₹500/month.
+            </span>
+          </p>
 
           <button
             id="btn-homepage-view-all-courses"
             type="button"
-            onClick={() => onNavigateSection ? onNavigateSection('courses') : handleExplore('class-10')}
-            className="inline-flex items-center justify-center gap-2 rounded-xl sm:rounded-2xl bg-amber-500 hover:bg-amber-600 active:scale-[0.98] text-slate-950 font-black text-xs sm:text-sm px-5 sm:px-7 py-3 sm:py-3.5 shadow-md transition-all cursor-pointer min-h-[44px] sm:min-h-[48px] shrink-0 border border-amber-400 w-full md:w-auto"
+            onClick={handleViewAll}
+            className="inline-flex items-center gap-1 sm:gap-1.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white hover:text-amber-600 dark:hover:text-amber-400 transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer min-h-[34px] sm:min-h-[40px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded-md"
           >
-            <span>View All Courses & Fee Directory</span>
-            <ArrowRight size={16} />
+            <span className="sm:hidden">Fees &amp; catalog</span>
+            <span className="hidden sm:inline">View all courses &amp; fee structure</span>
+            <ArrowRight size={14} className="shrink-0 sm:w-[15px] sm:h-[15px]" />
           </button>
         </div>
-
       </div>
     </section>
   );

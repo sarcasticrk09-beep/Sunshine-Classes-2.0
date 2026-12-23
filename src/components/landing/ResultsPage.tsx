@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Search, X, Share2, Check } from 'lucide-react';
+import { Search, X, Share2, Check, Award } from 'lucide-react';
 import { Topper, Testimonial } from '../../types';
 import { TopperCard, getTopperInitials } from '../merit/TopperCard';
 import { enrichToppersWithDrivePhotos, resolveTopperPhotoUrl } from '../../utils/topperDrivePhotos';
@@ -197,29 +197,30 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
   return (
     <div
       id="results-canonical-container"
-      className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-8 sm:space-y-10"
+      className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 sm:py-12 space-y-5 sm:space-y-8"
     >
       {/* 1. MINIMAL EDITORIAL HEADER */}
-      <header className="border-b border-slate-200 dark:border-slate-800 pb-6 sm:pb-8 space-y-3">
-        <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">
-          Sunshine Classes · Academic Merit Roll
+      <header className="border-b border-slate-200 dark:border-slate-800 pb-4 sm:pb-7 space-y-2 sm:space-y-3">
+        <p className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold text-amber-600 dark:text-amber-400">
+          <Award size={13} className="shrink-0 sm:w-[14px] sm:h-[14px]" />
+          <span>Sunshine Classes · Academic Merit Roll</span>
         </p>
 
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-          <div className="space-y-2 max-w-2xl">
-            <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 dark:text-white [text-wrap:balance]">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 sm:gap-4">
+          <div className="space-y-1 sm:space-y-2 max-w-2xl">
+            <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-slate-900 dark:text-white [text-wrap:balance]">
               Board Results &amp; Achievers
             </h1>
-            <p className="text-sm sm:text-[15px] text-slate-600 dark:text-slate-400 leading-relaxed">
+            <p className="text-xs sm:text-[15px] text-slate-600 dark:text-slate-400 leading-relaxed">
               Verified Class 10 examination results from Sunshine Classes students across Hardoi district and Pihani.
             </p>
           </div>
 
           {/* Unboxed Proof Metadata */}
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
-            <span>100% Board Pass Rate</span>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
+            <span>100% Pass Rate</span>
             <span aria-hidden="true">·</span>
-            <span>{activeToppers.length} Verified Achievers</span>
+            <span>{activeToppers.length} Achievers</span>
             <span aria-hidden="true">·</span>
             <span>CBSE &amp; UP Board</span>
           </div>
@@ -229,7 +230,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       {/* 2. CLEAN YEAR FILTER BAR & SEARCH */}
       <section
         id="section-toppers-filters"
-        className="flex flex-col md:flex-row md:items-center justify-between gap-4"
+        className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4"
       >
         <div className="flex flex-wrap items-center gap-3">
           {/* Segmented Year Selector */}
@@ -354,7 +355,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       {/* 3. EDITORIAL PORTRAIT GRID */}
       {filteredToppers.length > 0 ? (
         <section aria-label="Board exam achievers portrait gallery">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 sm:gap-x-6 gap-y-8 sm:gap-y-10">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-3 sm:gap-x-6 gap-y-5 sm:gap-y-10">
             {filteredToppers.map((top, idx) => (
               <TopperCard
                 key={top.id || `results-page-topper-${idx}`}

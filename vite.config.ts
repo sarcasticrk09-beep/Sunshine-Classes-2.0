@@ -26,7 +26,6 @@ function productionDependenciesPlugin(): Plugin {
 
           const targetDirs = [
             path.resolve(__dirname, 'dist'),
-            path.resolve(__dirname, 'build'),
           ];
 
           for (const targetDir of targetDirs) {
@@ -83,14 +82,12 @@ export default defineConfig(() => {
       emptyOutDir: true,
       reportCompressedSize: false,
       chunkSizeWarningLimit: 2500,
-      commonjsOptions: {
-        transformMixedEsModules: true,
-      },
       rollupOptions: {
         external: ['sharp'],
         output: {
           manualChunks(id) {
             if (id.includes('node_modules')) {
+              if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/react-router')) return 'vendor-react';
               if (id.includes('lucide-react')) return 'vendor-icons';
               if (id.includes('motion')) return 'vendor-motion';
               if (id.includes('jspdf') || id.includes('html2canvas') || id.includes('dompurify')) return 'vendor-pdf';

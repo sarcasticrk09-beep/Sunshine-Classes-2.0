@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useEffect } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Award } from 'lucide-react';
 import { Topper } from '../../types';
 import { TopperCard } from '../merit/TopperCard';
 import { enrichToppersWithDrivePhotos } from '../../utils/topperDrivePhotos';
@@ -127,14 +127,15 @@ export const ToppersSection: React.FC<ToppersSectionProps> = ({
   return (
     <section
       id="results-preview"
-      className="py-12 sm:py-16 bg-white dark:bg-slate-950 border-b border-slate-200/70 dark:border-slate-800/70"
+      className="py-12 sm:py-20 bg-slate-50/70 dark:bg-slate-900/40 border-b border-slate-200/70 dark:border-slate-800/70"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-6 sm:space-y-8">
         {/* Minimal Editorial Header Row */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200/80 dark:border-slate-800/80 pb-5">
           <div className="space-y-1.5 max-w-xl">
-            <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">
-              Academic Merit Roll
+            <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
+              <Award size={14} className="shrink-0" />
+              <span>Academic Merit Roll</span>
             </p>
             <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white [text-wrap:balance]">
               Board Results &amp; Achievers
