@@ -206,7 +206,7 @@ export default function LandingPage({
     }
   }, [location.search]);
 
-  const setActiveSection = (section: 'home' | 'about' | 'faculty' | 'courses' | 'admissions' | 'results' | 'resources' | 'gallery' | 'contact') => {
+  const setActiveSection = (section: 'home' | 'about' | 'faculty' | 'courses' | 'admissions' | 'results' | 'resources' | 'gallery' | 'contact' | 'store') => {
     if (section === 'home') navigate('/');
     else if (section === 'admissions') navigate('/enroll');
     else navigate(`/${section}`);

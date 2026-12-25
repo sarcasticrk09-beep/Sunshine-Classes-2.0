@@ -3,12 +3,11 @@ import {
   ArrowRight,
   Award,
   BookOpen,
-  Calendar,
   CheckCircle2,
   GraduationCap,
-  MapPin,
   PhoneCall,
-  Users
+  ShoppingBag,
+  Star
 } from 'lucide-react';
 
 interface HeroSectionProps {
@@ -20,154 +19,220 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   onNavigateSection,
   onOpenCallbackDrawer
 }) => {
-  const handleExploreCourses = () => {
-    const el = document.getElementById('courses-preview');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } else {
-      onNavigateSection('courses');
+  const advantageTiles = [
+    {
+      id: 'btn-hero-tile-results',
+      value: '100%',
+      label: 'Board Success',
+      sublabel: 'Class 10 CBSE Results',
+      valueColor: 'text-amber-500 dark:text-amber-400',
+      target: 'results'
+    },
+    {
+      id: 'btn-hero-tile-batch',
+      value: '25',
+      label: 'Max Batch Size',
+      sublabel: 'Personalized Attention',
+      valueColor: 'text-blue-600 dark:text-blue-400',
+      target: 'courses'
+    },
+    {
+      id: 'btn-hero-tile-notes',
+      value: 'Free',
+      label: 'NCERT Notes',
+      sublabel: 'Chapterwise Worksheets',
+      valueColor: 'text-emerald-600 dark:text-emerald-400',
+      target: 'resources'
+    },
+    {
+      id: 'btn-hero-tile-store',
+      value: 'Store',
+      label: 'Book Depot',
+      sublabel: 'On-Campus Essentials',
+      valueColor: 'text-violet-600 dark:text-violet-400',
+      target: 'store'
     }
-  };
+  ];
 
   return (
     <section
       id="hero-section"
-      className="bg-white dark:bg-slate-950 border-b border-slate-200/70 dark:border-slate-800/70 py-10 sm:py-20 lg:py-24"
+      className="relative overflow-hidden bg-[#fffdf9] dark:bg-slate-950 border-b border-amber-100/80 dark:border-slate-800/80 py-8 sm:py-16 lg:py-20"
     >
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-          {/* Primary Column */}
-          <div className="lg:col-span-8 space-y-5 sm:space-y-6">
-            {/* Editorial Metadata Line */}
-            <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-amber-600 dark:text-amber-400">
-                <GraduationCap size={15} className="shrink-0" />
-                <span>Admissions Open 2026–27</span>
+      {/* Subtle warm ambient radial washes matching the sunlit hero palette */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_55%_at_92%_12%,rgba(251,191,36,0.20),transparent_65%),radial-gradient(45%_45%_at_8%_10%,rgba(254,215,170,0.28),transparent_65%),radial-gradient(50%_50%_at_0%_100%,rgba(191,219,254,0.25),transparent_70%)] dark:bg-[radial-gradient(55%_55%_at_92%_12%,rgba(245,158,11,0.14),transparent_65%),radial-gradient(45%_45%_at_8%_10%,rgba(251,146,60,0.10),transparent_65%),radial-gradient(45%_45%_at_0%_100%,rgba(37,99,235,0.12),transparent_70%)]"
+      />
+
+      <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-12 items-center">
+          {/* Left Primary Column */}
+          <div className="lg:col-span-7 space-y-4 sm:space-y-6">
+            {/* Admissions Header Metadata Line */}
+            <p className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-full border border-amber-200/90 dark:border-amber-500/30 bg-amber-50/90 dark:bg-amber-500/10 px-3.5 py-1 text-[11px] sm:text-xs font-semibold">
+              <span className="text-amber-700 dark:text-amber-400">
+                Admissions Open 2026–27
               </span>
-              <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">
+              <span className="text-amber-300 dark:text-amber-600" aria-hidden="true">
                 ·
               </span>
-              <span>Classes 1 to 10</span>
-              <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">
-                ·
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <MapPin size={13} className="text-slate-400 shrink-0" />
-                <span>Pihani, Hardoi</span>
+              <span className="text-slate-800 dark:text-slate-200">
+                Classes 1 to 10
               </span>
             </p>
 
-            {/* Headline */}
-            <h1 className="font-display text-[1.75rem] leading-[1.15] sm:text-5xl lg:text-[3.35rem] font-bold tracking-tight text-slate-900 dark:text-white [text-wrap:balance]">
-              Structured CBSE coaching built for clear concepts and board results.
+            {/* Main Headline */}
+            <h1 className="font-display text-[1.9rem] leading-[1.12] sm:text-5xl lg:text-[3.25rem] font-extrabold tracking-tight text-slate-900 dark:text-white [text-wrap:balance]">
+              Hardoi District &amp; Pihani&apos;s Premier Center for{' '}
+              <span className="text-amber-600 dark:text-amber-400">
+                CBSE Coaching &amp; Academic Excellence
+              </span>
             </h1>
 
-            {/* Supporting Detail */}
-            <p className="text-sm sm:text-lg text-slate-600 dark:text-slate-400 leading-relaxed max-w-2xl">
-              Small-batch classroom teaching, chapterwise NCERT notes, regular mock tests, and direct mentor guidance for families across Pihani and Hardoi district.
+            {/* Supporting Description */}
+            <p className="text-[13px] sm:text-base lg:text-[17px] text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl">
+              Guiding students across Hardoi district and Pihani with experienced teachers, personalized attention, structured test series, free NCERT study material, and an on-campus book depot at Sunshine Store in Pihani, Hardoi.
             </p>
 
-            {/* Compact Highlight Row */}
-            <ul className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs sm:text-sm text-slate-700 dark:text-slate-300 font-medium">
-              <li className="inline-flex items-center gap-1.5">
-                <CheckCircle2 size={15} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span>CBSE &amp; NCERT focused</span>
-              </li>
-              <li className="inline-flex items-center gap-1.5">
-                <CheckCircle2 size={15} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span>Daily doubt clinics</span>
-              </li>
-              <li className="inline-flex items-center gap-1.5">
-                <CheckCircle2 size={15} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span>Bi-weekly board tests</span>
-              </li>
-            </ul>
-
-            {/* Mobile-Friendly Action Bar */}
-            <div className="grid grid-cols-1 sm:flex sm:flex-wrap sm:items-center gap-3 pt-1">
+            {/* Single-Line CTA Group */}
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 pt-1">
               <button
                 id="btn-hero-enroll-now"
                 type="button"
                 onClick={() => onNavigateSection('admissions')}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-lg bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-slate-950 font-semibold text-sm px-6 py-3 transition-colors duration-150 cursor-pointer min-h-[46px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950"
+                className="group relative inline-flex items-center justify-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-slate-950 font-bold text-sm px-5 py-3 shadow-sm shadow-amber-500/25 hover:shadow-md hover:shadow-amber-500/30 transform-gpu transition-[transform,background-color,box-shadow] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] motion-reduce:transition-none motion-reduce:transform-none cursor-pointer touch-manipulation select-none whitespace-nowrap shrink-0 min-h-[48px] sm:min-h-[46px] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-950 focus-visible:ring-offset-2 focus-visible:ring-offset-[#fffdf9] dark:focus-visible:ring-white dark:focus-visible:ring-offset-slate-950"
               >
-                <GraduationCap size={17} className="shrink-0" />
+                <GraduationCap
+                  size={17}
+                  className="shrink-0 transform-gpu transition-transform duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:-rotate-6 group-focus-visible:-rotate-6 motion-reduce:transform-none"
+                />
                 <span>Enroll Now</span>
-                <ArrowRight size={16} className="shrink-0" />
+                <ArrowRight
+                  size={15}
+                  className="shrink-0 transform-gpu transition-transform duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-1 group-focus-visible:translate-x-1 motion-reduce:transform-none"
+                />
               </button>
 
-              <div className="grid grid-cols-2 sm:flex sm:items-center gap-2.5 sm:gap-5">
+              <div className="grid grid-cols-2 sm:flex sm:items-center gap-2.5 sm:gap-3">
                 <button
-                  id="btn-hero-explore-courses"
+                  id="btn-hero-browse-resources"
                   type="button"
-                  onClick={handleExploreCourses}
-                  className="inline-flex items-center justify-center sm:justify-start gap-1.5 rounded-lg sm:rounded-none border border-slate-200 dark:border-slate-800 sm:border-0 px-3 sm:px-0 py-2.5 sm:py-0 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 hover:text-amber-600 dark:hover:text-amber-400 hover:border-slate-300 dark:hover:border-slate-700 transition-colors duration-150 cursor-pointer min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                  onClick={() => onNavigateSection('resources')}
+                  className="group inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 hover:bg-emerald-50/60 dark:hover:bg-emerald-500/10 hover:border-emerald-500 dark:hover:border-emerald-400 active:bg-emerald-50 dark:active:bg-emerald-500/15 text-slate-900 dark:text-slate-100 font-semibold text-xs sm:text-sm px-3 sm:px-4 py-3 shadow-xs hover:shadow-sm transform-gpu transition-[transform,background-color,border-color,box-shadow] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] motion-reduce:transition-none motion-reduce:transform-none cursor-pointer touch-manipulation select-none whitespace-nowrap shrink-0 min-h-[48px] sm:min-h-[46px] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-700 focus-visible:ring-offset-2 focus-visible:ring-offset-[#fffdf9] dark:focus-visible:ring-emerald-300 dark:focus-visible:ring-offset-slate-950"
                 >
-                  <BookOpen size={15} className="text-amber-600 dark:text-amber-400 shrink-0" />
-                  <span>Explore Courses</span>
+                  <BookOpen
+                    size={15}
+                    className="text-emerald-600 dark:text-emerald-400 shrink-0 transform-gpu transition-transform duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-110 group-focus-visible:scale-110 motion-reduce:transform-none"
+                  />
+                  <span className="truncate">Study Material</span>
                 </button>
 
                 <button
-                  id="btn-hero-request-callback"
+                  id="btn-hero-visit-store"
                   type="button"
-                  onClick={() => (onOpenCallbackDrawer ? onOpenCallbackDrawer() : onNavigateSection('contact'))}
-                  className="inline-flex items-center justify-center sm:justify-start gap-1.5 rounded-lg sm:rounded-none border border-slate-200 dark:border-slate-800 sm:border-0 px-3 sm:px-0 py-2.5 sm:py-0 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 hover:text-amber-600 dark:hover:text-amber-400 hover:border-slate-300 dark:hover:border-slate-700 transition-colors duration-150 cursor-pointer min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                  onClick={() => onNavigateSection('store')}
+                  className="group inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl border border-amber-300 dark:border-amber-500/60 bg-amber-50/80 dark:bg-amber-500/10 hover:bg-amber-100/90 dark:hover:bg-amber-500/20 hover:border-amber-500 dark:hover:border-amber-400 active:bg-amber-200/70 dark:active:bg-amber-500/25 text-slate-900 dark:text-amber-50 font-semibold text-xs sm:text-sm px-3 sm:px-4 py-3 shadow-xs hover:shadow-sm transform-gpu transition-[transform,background-color,border-color,box-shadow] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] motion-reduce:transition-none motion-reduce:transform-none cursor-pointer touch-manipulation select-none whitespace-nowrap shrink-0 min-h-[48px] sm:min-h-[46px] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-700 focus-visible:ring-offset-2 focus-visible:ring-offset-[#fffdf9] dark:focus-visible:ring-amber-300 dark:focus-visible:ring-offset-slate-950"
                 >
-                  <PhoneCall size={15} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span>Request Callback</span>
+                  <ShoppingBag
+                    size={15}
+                    className="text-amber-700 dark:text-amber-400 shrink-0 transform-gpu transition-transform duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-110 group-focus-visible:scale-110 motion-reduce:transform-none"
+                  />
+                  <span className="truncate">Sunshine Store</span>
                 </button>
               </div>
             </div>
+
+            {/* Bottom Trust Line + Quick Callback Trigger */}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-2 text-[11px] sm:text-xs font-medium text-slate-600 dark:text-slate-400">
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <CheckCircle2 size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span>100% Board Pass Rate</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <Award size={14} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>District Board Toppers</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <Star size={14} className="text-blue-600 dark:text-blue-400 shrink-0" />
+                <span>Affordable Batch Tuition</span>
+              </span>
+              {onOpenCallbackDrawer && (
+                <button
+                  id="btn-hero-request-callback"
+                  type="button"
+                  onClick={onOpenCallbackDrawer}
+                  className="group inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 -mx-2 font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100/70 dark:hover:bg-amber-500/15 active:scale-[0.97] transform-gpu transition-[transform,background-color,color] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none motion-reduce:transform-none cursor-pointer touch-manipulation select-none whitespace-nowrap min-h-[38px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 focus-visible:ring-offset-2 focus-visible:ring-offset-[#fffdf9] dark:focus-visible:ring-white dark:focus-visible:ring-offset-slate-950"
+                >
+                  <PhoneCall
+                    size={13}
+                    className="shrink-0 transform-gpu transition-transform duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:-rotate-12 group-focus-visible:-rotate-12 motion-reduce:transform-none"
+                  />
+                  <span className="underline decoration-amber-600/40 underline-offset-2 group-hover:decoration-amber-700 dark:decoration-amber-400/50 dark:group-hover:decoration-amber-300">
+                    Request Callback
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
 
-          {/* Right Editorial Summary Column (Compact on Mobile, Side Column on Desktop) */}
-          <aside className="lg:col-span-4 lg:border-l lg:border-slate-200/80 dark:lg:border-slate-800/80 lg:pl-10">
-            <div className="pt-6 border-t border-slate-200/80 dark:border-slate-800/80 lg:pt-0 lg:border-t-0 space-y-5">
-              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                Institute snapshot
-              </p>
-
-              <dl className="grid grid-cols-3 lg:grid-cols-1 gap-3 sm:gap-5">
-                <div className="space-y-1 lg:flex lg:items-start lg:gap-3 lg:space-y-0">
-                  <Award size={18} className="text-amber-600 dark:text-amber-400 shrink-0 lg:mt-0.5" />
-                  <div className="space-y-0.5">
-                    <dd className="font-display text-lg sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
-                      100%
-                    </dd>
-                    <dt className="text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 leading-snug">
-                      Board pass rate
-                    </dt>
+          {/* Right Column: Sunshine Advantage Card */}
+          <aside className="lg:col-span-5 w-full">
+            <div
+              id="hero-advantage-card"
+              className="rounded-2xl sm:rounded-3xl border border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 p-4 sm:p-6 lg:p-7 shadow-[0_20px_50px_-24px_rgba(15,23,42,0.16)] dark:shadow-[0_20px_50px_-24px_rgba(0,0,0,0.5)] backdrop-blur-sm space-y-4 sm:space-y-5"
+            >
+              {/* Card Header */}
+              <div className="flex items-start justify-between gap-3 pb-3.5 border-b border-slate-100 dark:border-slate-800">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 shrink-0">
+                    <GraduationCap size={20} />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-white leading-snug">
+                      Sunshine Advantage
+                    </h2>
+                    <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate">
+                      Dedicated Coaching Institute · Hardoi &amp; Pihani
+                    </p>
                   </div>
                 </div>
+                <span className="shrink-0 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200/70 dark:border-emerald-500/30 px-2.5 py-0.5 text-[10px] sm:text-[11px] font-bold text-emerald-700 dark:text-emerald-300 tabular-nums whitespace-nowrap">
+                  Est. 2018
+                </span>
+              </div>
 
-                <div className="space-y-1 border-l border-slate-200/80 dark:border-slate-800/80 pl-3 lg:border-l-0 lg:border-t lg:pl-0 lg:pt-4 lg:flex lg:items-start lg:gap-3 lg:space-y-0">
-                  <Users size={18} className="text-amber-600 dark:text-amber-400 shrink-0 lg:mt-0.5" />
-                  <div className="space-y-0.5">
-                    <dd className="font-display text-lg sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
-                      Max 25
-                    </dd>
-                    <dt className="text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 leading-snug">
-                      Students / batch
-                    </dt>
-                  </div>
-                </div>
+              {/* 2x2 Interactive Metrics Grid */}
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
+                {advantageTiles.map((tile) => (
+                  <button
+                    key={tile.id}
+                    id={tile.id}
+                    type="button"
+                    onClick={() => onNavigateSection(tile.target)}
+                    className="group rounded-xl sm:rounded-2xl border border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 hover:bg-white dark:hover:bg-slate-800 hover:border-amber-300 dark:hover:border-amber-500/50 p-3 sm:p-4 text-left transform-gpu transition-[transform,background-color,border-color,box-shadow] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] motion-reduce:transition-none motion-reduce:transform-none cursor-pointer touch-manipulation select-none focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-950 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-white dark:focus-visible:ring-offset-slate-900"
+                  >
+                    <span
+                      className={`block font-display text-xl sm:text-2xl lg:text-[1.7rem] font-extrabold tracking-tight tabular-nums leading-tight ${tile.valueColor}`}
+                    >
+                      {tile.value}
+                    </span>
+                    <span className="mt-1 block text-xs sm:text-[13px] font-bold text-slate-900 dark:text-white leading-snug">
+                      {tile.label}
+                    </span>
+                    <span className="block text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                      {tile.sublabel}
+                    </span>
+                  </button>
+                ))}
+              </div>
 
-                <div className="space-y-1 border-l border-slate-200/80 dark:border-slate-800/80 pl-3 lg:border-l-0 lg:border-t lg:pl-0 lg:pt-4 lg:flex lg:items-start lg:gap-3 lg:space-y-0">
-                  <Calendar size={18} className="text-amber-600 dark:text-amber-400 shrink-0 lg:mt-0.5" />
-                  <div className="space-y-0.5">
-                    <dd className="font-display text-lg sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
-                      Est. 2018
-                    </dd>
-                    <dt className="text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 leading-snug">
-                      Pihani campus
-                    </dt>
-                  </div>
-                </div>
-              </dl>
-
-              <p className="hidden lg:block text-xs text-slate-500 dark:text-slate-400 leading-relaxed pt-4 border-t border-slate-200/80 dark:border-slate-800/80">
-                Mohalla Mishrana, Opp. Subhash Park, Pihani · Open Mon–Sun, 10:00 AM – 7:00 PM
-              </p>
+              {/* Quote Footer Strip */}
+              <div className="rounded-xl bg-amber-50/80 dark:bg-amber-500/10 border border-amber-100/80 dark:border-amber-500/20 px-3.5 py-2.5 sm:py-3 text-center">
+                <p className="text-[11px] sm:text-xs italic font-medium text-slate-600 dark:text-slate-300 leading-relaxed">
+                  &ldquo;Guiding Pihani students towards academic mastery and top board ranks.&rdquo;
+                </p>
+              </div>
             </div>
           </aside>
         </div>
