@@ -85,14 +85,12 @@ import {
 import { 
   Search, 
   Filter, 
-  Sparkles, 
   ShieldCheck, 
   X, 
   ChevronRight, 
   SlidersHorizontal,
   ArrowUpDown,
   ShoppingBag,
-  CheckCircle2,
   BookOpen,
   Package,
   FileText,
@@ -291,66 +289,57 @@ export const PublicStorePage: React.FC<PublicStorePageProps> = ({ initialType })
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 py-8 px-4 sm:px-6 lg:px-8">
+    <div id="sunshine-store-page" className="min-h-screen bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 py-5 sm:py-8 px-4 sm:px-6 lg:px-8">
       <SEOHead title={storeRouteMeta.seoTitle} description={storeRouteMeta.seoDesc} />
-      <div className="max-w-7xl mx-auto space-y-8 sm:space-y-10">
+      <div className="max-w-7xl mx-auto space-y-5 sm:space-y-8">
         
         {/* Breadcrumb Navigation */}
-        <nav className="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
-          <button onClick={() => navigate('/')} className="hover:text-amber-600 transition-colors cursor-pointer">Home</button>
-          <ChevronRight size={14} />
-          <button onClick={() => navigate('/store')} className="hover:text-amber-600 transition-colors cursor-pointer flex items-center gap-1.5">
-            <ShoppingBag size={14} className="text-amber-500" />
-            <span>Sunshine Store</span>
+        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+          <button
+            id="btn-store-breadcrumb-home"
+            type="button"
+            onClick={() => navigate('/')}
+            className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer"
+          >
+            Home
           </button>
-          <ChevronRight size={14} />
-          <span className="text-slate-900 dark:text-white font-bold">
+          <ChevronRight size={13} aria-hidden="true" />
+          <button
+            id="btn-store-breadcrumb-root"
+            type="button"
+            onClick={() => navigate('/store')}
+            className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer"
+          >
+            Sunshine Store
+          </button>
+          <ChevronRight size={13} aria-hidden="true" />
+          <span className="text-slate-900 dark:text-white font-semibold">
             {storeRouteMeta.breadcrumbLabel}
           </span>
         </nav>
 
-        {/* Hero Banner Section */}
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-slate-900 via-slate-950 to-indigo-950 text-white p-6 sm:p-10 md:p-12 shadow-2xl border border-slate-800">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_20%,rgba(245,158,11,0.15),transparent_50%)] pointer-events-none"></div>
-          
-          <div className="relative z-10 max-w-3xl space-y-4">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-black uppercase tracking-wider backdrop-blur-md">
-              <Sparkles size={14} />
-              <span>Official Educational Marketplace</span>
-            </div>
-
-            <h1 className="text-3xl sm:text-4xl md:text-5xl font-black font-display tracking-tight text-white leading-tight">
-              🛒 {storeRouteMeta.title}
+        {/* Compact Editorial Page Header */}
+        <header className="border-b border-slate-200 dark:border-slate-800 pb-5 sm:pb-6 flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4">
+          <div className="space-y-2 max-w-2xl">
+            <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-slate-900 dark:text-white [text-wrap:balance]">
+              {storeRouteMeta.title}
             </h1>
-            <p className="text-amber-400 font-bold text-base sm:text-lg font-display">
-              "Everything a Student Needs, All in One Place."
-            </p>
-
-            <p className="text-slate-300 text-xs sm:text-sm leading-relaxed max-w-2xl">
+            <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
               {storeRouteMeta.subtitle}
             </p>
-
-            <div className="flex flex-wrap items-center gap-3 pt-2 text-xs font-semibold text-slate-300">
-              <span className="flex items-center gap-1.5 bg-slate-800/80 px-3 py-1.5 rounded-full border border-slate-700">
-                <CheckCircle2 size={15} className="text-amber-400" />
-                <span>Faculty Tested & Recommended</span>
-              </span>
-              <span className="flex items-center gap-1.5 bg-slate-800/80 px-3 py-1.5 rounded-full border border-slate-700">
-                <CheckCircle2 size={15} className="text-amber-400" />
-                <span>Direct Partner Purchase Links</span>
-              </span>
-              <span className="flex items-center gap-1.5 bg-slate-800/80 px-3 py-1.5 rounded-full border border-slate-700">
-                <CheckCircle2 size={15} className="text-amber-400" />
-                <span>Transparent Educational Guidance</span>
-              </span>
-            </div>
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-slate-500 dark:text-slate-400 pt-0.5">
+              <span>Faculty recommended</span>
+              <span aria-hidden="true">·</span>
+              <span>Direct partner links</span>
+              <span aria-hidden="true">·</span>
+              <span>Verified guidance</span>
+            </p>
           </div>
-        </div>
 
-        {/* Global Search & Instant Suggestion Bar */}
-        <div className="relative max-w-3xl mx-auto">
-          <div className="relative flex items-center bg-white dark:bg-slate-900 rounded-2xl shadow-lg border border-slate-200 dark:border-slate-800 focus-within:border-amber-500 transition-all">
-            <Search className="ml-4 text-slate-400 shrink-0" size={20} />
+          {/* Search Bar */}
+          <div className="relative w-full lg:w-[400px] shrink-0">
+            <div className="relative flex items-center bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 focus-within:border-amber-500 focus-within:bg-white dark:focus-within:bg-slate-900 transition-colors">
+              <Search className="ml-3.5 text-slate-400 shrink-0" size={17} />
             <input 
               id="store-global-search-input"
               type="text"
@@ -360,15 +349,18 @@ export const PublicStorePage: React.FC<PublicStorePageProps> = ({ initialType })
                 setShowSearchSuggestions(true);
               }}
               onFocus={() => setShowSearchSuggestions(true)}
-              placeholder="Search by product name, subject (Maths), author (RD Sharma), brand (Casio), class..."
-              className="w-full py-4 px-3 text-sm bg-transparent border-none outline-none text-slate-900 dark:text-white placeholder-slate-400"
+              placeholder="Search books, subjects, authors, brands..."
+              className="w-full py-2.5 px-3 text-sm bg-transparent border-none outline-none text-slate-900 dark:text-white placeholder-slate-400 min-h-[44px]"
             />
             {searchQuery && (
               <button 
+                id="btn-store-clear-search"
+                type="button"
                 onClick={() => setSearchQuery('')}
-                className="p-2 mr-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                className="p-2 mr-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                aria-label="Clear search"
               >
-                <X size={18} />
+                <X size={16} />
               </button>
             )}
           </div>
@@ -380,11 +372,18 @@ export const PublicStorePage: React.FC<PublicStorePageProps> = ({ initialType })
                 initial={{ opacity: 0, y: -5 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -5 }}
-                className="absolute left-0 right-0 top-full mt-2 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 z-50 overflow-hidden divide-y divide-slate-100 dark:divide-slate-800"
+                className="absolute left-0 right-0 top-full mt-2 bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-slate-200 dark:border-slate-800 z-50 overflow-hidden divide-y divide-slate-100 dark:divide-slate-800"
               >
-                <div className="px-4 py-2 bg-slate-50 dark:bg-slate-850 text-[11px] font-bold uppercase tracking-wider text-slate-400 flex justify-between">
+                <div className="px-3.5 py-2 bg-slate-50 dark:bg-slate-800/60 text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex justify-between">
                   <span>Suggested Matches ({searchSuggestions.length})</span>
-                  <button onClick={() => setShowSearchSuggestions(false)} className="text-amber-600 hover:underline cursor-pointer">Close</button>
+                  <button
+                    id="btn-store-close-suggestions"
+                    type="button"
+                    onClick={() => setShowSearchSuggestions(false)}
+                    className="text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
+                  >
+                    Close
+                  </button>
                 </div>
                 {searchSuggestions.map(s => (
                   <div
@@ -393,51 +392,53 @@ export const PublicStorePage: React.FC<PublicStorePageProps> = ({ initialType })
                       setShowSearchSuggestions(false);
                       navigate(`/product/${s.slug || s.id}`);
                     }}
-                    className="p-3.5 flex items-center gap-3 hover:bg-amber-50 dark:hover:bg-slate-800 cursor-pointer transition-colors"
+                    className="p-3 flex items-center gap-3 hover:bg-amber-50/60 dark:hover:bg-slate-800 cursor-pointer transition-colors"
                   >
-                    <img src={s.featuredImage} alt={s.title} className="w-10 h-10 object-contain rounded-lg border border-slate-200 dark:border-slate-700 bg-white" />
+                    <img src={s.featuredImage} alt={s.title} className="w-9 h-9 object-contain rounded-lg border border-slate-200 dark:border-slate-700 bg-white" />
                     <div className="flex-1 min-w-0">
-                      <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{s.title}</p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        ₹{s.price || 299} • {s.class ? `${s.class} • ` : ''}{s.publisher || s.brandName}
+                      <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">{s.title}</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                        ₹{s.price || 299} · {s.class ? `${s.class} · ` : ''}{s.publisher || s.brandName}
                       </p>
                     </div>
-                    <ChevronRight size={16} className="text-slate-400" />
+                    <ChevronRight size={15} className="text-slate-400 shrink-0" />
                   </div>
                 ))}
               </motion.div>
             )}
           </AnimatePresence>
         </div>
+        </header>
 
-        {/* Categories Bar */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between text-xs font-bold text-slate-500 uppercase tracking-wider">
-            <span>Shop By Category ({categories.length})</span>
+        {/* Compact Category Filter Strip */}
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
+            <span>Categories ({categories.length})</span>
             {selectedCategory !== 'ALL' && (
-              <button onClick={() => setSelectedCategory('ALL')} className="text-amber-600 hover:underline cursor-pointer">Show All Categories</button>
+              <button
+                id="btn-store-show-all-categories"
+                type="button"
+                onClick={() => setSelectedCategory('ALL')}
+                className="text-amber-700 dark:text-amber-400 font-semibold hover:underline cursor-pointer"
+              >
+                Show all
+              </button>
             )}
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
             <button
               id="cat-card-all"
+              type="button"
               onClick={() => setSelectedCategory('ALL')}
-              className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between space-y-2 ${
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer min-h-[38px] ${
                 selectedCategory === 'ALL'
-                  ? 'bg-amber-500 text-white border-amber-600 shadow-md'
-                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-amber-400 text-slate-800 dark:text-slate-200'
+                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950 border-slate-900 dark:border-white'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-700 dark:text-slate-300'
               }`}
             >
-              <div className="w-8 h-8 rounded-xl bg-amber-100 dark:bg-amber-950 text-amber-600 flex items-center justify-center font-bold">
-                <ShoppingBag size={18} />
-              </div>
-              <div>
-                <span className="block text-xs font-bold line-clamp-1">All Items</span>
-                <span className={`block text-[10px] ${selectedCategory === 'ALL' ? 'text-amber-100' : 'text-slate-400'}`}>
-                  Full Catalog
-                </span>
-              </div>
+              <ShoppingBag size={14} />
+              <span>All Items</span>
             </button>
 
             {categories.map(cat => {
@@ -448,24 +449,16 @@ export const PublicStorePage: React.FC<PublicStorePageProps> = ({ initialType })
                 <button
                   key={cat.id}
                   id={`cat-card-${cat.id}`}
+                  type="button"
                   onClick={() => setSelectedCategory(cat.id)}
-                  className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between space-y-2 ${
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer min-h-[38px] ${
                     isSelected
-                      ? 'bg-amber-500 text-white border-amber-600 shadow-md'
-                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-amber-400 text-slate-800 dark:text-slate-200'
+                      ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950 border-slate-900 dark:border-white'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-700 dark:text-slate-300'
                   }`}
                 >
-                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold ${
-                    isSelected ? 'bg-amber-600 text-white' : 'bg-amber-50 dark:bg-amber-950/80 text-amber-600'
-                  }`}>
-                    <IconComponent size={18} />
-                  </div>
-                  <div>
-                    <span className="block text-xs font-bold line-clamp-1">{cat.name}</span>
-                    <span className={`block text-[10px] line-clamp-1 ${isSelected ? 'text-amber-100' : 'text-slate-400'}`}>
-                      {cat.description || 'Curated'}
-                    </span>
-                  </div>
+                  <IconComponent size={14} />
+                  <span>{cat.name}</span>
                 </button>
               );
             })}
@@ -474,16 +467,17 @@ export const PublicStorePage: React.FC<PublicStorePageProps> = ({ initialType })
 
         {/* Featured Showcase Section */}
         {!searchQuery && selectedCategory === 'ALL' && selectedClass === 'ALL' && featuredProducts.length > 0 && (
-          <div className="space-y-4 pt-2">
+          <div className="space-y-4 pt-1">
             <div>
-              <h2 className="text-xl font-black font-display text-slate-900 dark:text-white flex items-center gap-2">
-                <Sparkles size={20} className="text-amber-500" />
-                <span>Faculty Recommended Top Picks</span>
+              <h2 className="text-lg sm:text-xl font-bold font-display text-slate-900 dark:text-white">
+                Faculty Recommended Picks
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Handpicked resources proven to boost board exam efficiency</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Selected resources aligned with our classroom syllabus and board exam practice.
+              </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
               {featuredProducts.slice(0, 4).map(p => (
                 <ProductCard key={p.id} product={p} />
               ))}

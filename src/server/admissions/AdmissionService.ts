@@ -4,6 +4,7 @@
  */
 
 import { collection, doc, getDoc, getDocs, runTransaction, setDoc, updateDoc, deleteDoc, query, where } from '../shared/db';
+import { upsertPrivateItem } from '../shared/privateStore';
 import { PasswordService } from '../auth/PasswordService';
 import {
   validateAdmissionInput,
@@ -320,6 +321,14 @@ export class AdmissionService {
         transaction.set(doc(db, 'audit_logs', logId), auditLogDoc);
       });
 
+      const verifyAdm = await getDoc(doc(db, 'admissions', admissionId));
+      const verifyStudent = await getDoc(doc(db, 'students', studentId));
+      if (!verifyAdm.exists() || !verifyStudent.exists()) {
+        throw new Error('Admission write verification failed: created records could not be read back.');
+      }
+
+      upsertPrivateItem('admissions', admissionDoc, 2000);
+
       return {
         success: true,
         message: 'Admission created successfully.',
@@ -549,6 +558,7 @@ export class AdmissionService {
     }
 
     await setDoc(docRef, updatedAdmission, { merge: true });
+    upsertPrivateItem('admissions', { ...updatedAdmission, id }, 2000);
 
     // Audit Log for changes
     let logMsg = `Updated admission for ${existingDoc.studentName} (${id})`;
@@ -604,12 +614,21 @@ export class AdmissionService {
     }
 
     // Soft delete admission record by updating status to DELETED
+    const deletedAdmission = {
+      ...admData,
+      id,
+      status: 'DELETED',
+      deletedAt: nowIso,
+      deletedBy: deletedBy.username,
+      updatedAt: nowIso
+    };
     await updateDoc(docRef, {
       status: 'DELETED',
       deletedAt: nowIso,
       deletedBy: deletedBy.username,
       updatedAt: nowIso
     });
+    upsertPrivateItem('admissions', deletedAdmission, 2000);
 
     // Soft delete / deactivate student profile record if linked
     if (admData.studentId) {

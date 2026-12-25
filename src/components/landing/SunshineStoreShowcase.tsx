@@ -4,7 +4,6 @@ import {
   ShoppingBag, 
   BookOpen, 
   ArrowRight, 
-  Sparkles,
   FileText,
   FileSpreadsheet,
   BookMarked,
@@ -112,9 +111,8 @@ export const SunshineStoreShowcase: React.FC<SunshineStoreShowcaseProps> = ({
         {featuredItems.length > 0 && (
           <div className="space-y-2 pt-0.5">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs sm:text-xs font-extrabold font-display text-slate-700 dark:text-slate-300 flex items-center gap-1">
-                <Sparkles size={12} className="text-amber-500" />
-                <span>Recommended Books & Kits</span>
+              <h3 className="text-xs font-bold font-display text-slate-700 dark:text-slate-300">
+                Recommended Books &amp; Kits
               </h3>
             </div>
 

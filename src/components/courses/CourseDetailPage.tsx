@@ -13,7 +13,6 @@ import {
   Calendar, 
   IndianRupee, 
   ShieldCheck, 
-  Sparkles, 
   ChevronRight, 
   ArrowRight, 
   FileText, 
@@ -56,143 +55,143 @@ export const CourseDetailPage: React.FC<CourseDetailPageProps> = ({
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 pb-16">
       
       {/* 1. HERO SECTION */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-indigo-950 via-slate-900 to-slate-900 text-white pt-24 pb-16 border-b border-indigo-900/50">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-amber-500/10 via-transparent to-transparent pointer-events-none" />
-        
-        <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-8">
+      <section className="bg-white dark:bg-slate-950 pt-6 sm:pt-10 pb-8 sm:pb-12 border-b border-slate-200 dark:border-slate-800">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-6">
           
           {/* Breadcrumbs */}
-          <nav className="flex items-center gap-2 text-xs text-slate-400 font-medium">
+          <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 font-medium">
             <button 
               id="btn-breadcrumb-home"
               type="button"
               onClick={() => onNavigateSection('home')} 
-              className="hover:text-amber-400 transition-colors cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-amber-400 rounded-sm"
+              className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded-sm"
             >
               Home
             </button>
-            <ChevronRight size={12} />
+            <ChevronRight size={12} aria-hidden="true" />
             <button 
               id="btn-breadcrumb-courses"
               type="button"
               onClick={() => onNavigateSection('courses')} 
-              className="hover:text-amber-400 transition-colors cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-amber-400 rounded-sm"
+              className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded-sm"
             >
               Courses
             </button>
-            <ChevronRight size={12} />
-            <span className="text-amber-400 font-bold">{course.className}</span>
+            <ChevronRight size={12} aria-hidden="true" />
+            <span className="text-slate-900 dark:text-white font-semibold">{course.className}</span>
           </nav>
 
           {/* Main Hero Header */}
-          <div className="grid lg:grid-cols-12 gap-8 items-center">
-            <div className="lg:col-span-7 space-y-5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className={`text-xs font-black uppercase tracking-wider px-3 py-1 rounded-full border ${course.badgeColor}`}>
-                  {course.badge}
-                </span>
-                <span className="text-xs font-bold text-amber-300 bg-amber-500/20 border border-amber-400/30 px-3 py-1 rounded-full flex items-center gap-1.5">
-                  <Award size={14} />
+          <div className="grid lg:grid-cols-12 gap-6 lg:gap-10 items-start">
+            <div className="lg:col-span-7 space-y-4">
+              <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-semibold text-slate-600 dark:text-slate-400">
+                <span className="text-amber-700 dark:text-amber-400">{course.badge}</span>
+                <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+                <span className="inline-flex items-center gap-1">
+                  <Award size={13} className="text-amber-600 dark:text-amber-400" />
                   <span>{course.board}</span>
                 </span>
-              </div>
+              </p>
 
-              <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl font-black text-white leading-tight">
+              <h1 className="font-display text-2xl sm:text-4xl lg:text-[2.75rem] font-bold text-slate-900 dark:text-white leading-tight [text-wrap:balance]">
                 {course.title}
               </h1>
 
-              <p className="text-sm sm:text-base text-slate-300 leading-relaxed font-normal">
+              <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 leading-relaxed max-w-2xl">
                 {course.subtitle}
               </p>
 
               {/* Key Quick Stats */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
-                <div className="p-3 rounded-xl bg-white/5 border border-white/10 backdrop-blur-xs">
-                  <span className="text-[10px] text-slate-400 font-semibold uppercase block">Monthly Fee</span>
-                  <span className="font-display text-lg font-black text-amber-400">{course.monthlyFeeFormatted}</span>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium block">Monthly Fee</span>
+                  <span className="font-display text-base font-bold text-amber-700 dark:text-amber-400 tabular-nums">{course.monthlyFeeFormatted}</span>
                 </div>
-                <div className="p-3 rounded-xl bg-white/5 border border-white/10 backdrop-blur-xs">
-                  <span className="text-[10px] text-slate-400 font-semibold uppercase block">Daily Timing</span>
-                  <span className="text-xs font-bold text-white truncate block mt-1">{course.timing}</span>
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium block">Daily Timing</span>
+                  <span className="text-xs font-semibold text-slate-900 dark:text-white truncate block mt-0.5">{course.timing}</span>
                 </div>
-                <div className="p-3 rounded-xl bg-white/5 border border-white/10 backdrop-blur-xs">
-                  <span className="text-[10px] text-slate-400 font-semibold uppercase block">Batch Capacity</span>
-                  <span className="text-xs font-bold text-white block mt-1">{course.batchSize}</span>
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium block">Batch Capacity</span>
+                  <span className="text-xs font-semibold text-slate-900 dark:text-white block mt-0.5">{course.batchSize}</span>
                 </div>
-                <div className="p-3 rounded-xl bg-white/5 border border-white/10 backdrop-blur-xs">
-                  <span className="text-[10px] text-slate-400 font-semibold uppercase block">Academic Tenure</span>
-                  <span className="text-xs font-bold text-emerald-400 block mt-1">1 Year Full Session</span>
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium block">Tenure</span>
+                  <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 block mt-0.5">1 Year Session</span>
                 </div>
               </div>
 
               {/* Action Buttons */}
-              <div className="flex flex-wrap items-center gap-3 pt-4">
+              <div className="flex flex-wrap items-center gap-3 pt-2">
                 <button
                   id={`btn-hero-enroll-${course.slug}`}
+                  type="button"
                   onClick={() => onSelectClassForAdmission(course.className)}
-                  className="px-6 py-3.5 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-[0.98] text-slate-950 font-black text-sm shadow-lg shadow-amber-500/20 hover:shadow-amber-500/30 transition-all flex items-center gap-2 cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-amber-400"
+                  className="px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-bold text-sm shadow-xs transition-colors flex items-center gap-2 cursor-pointer min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 dark:focus-visible:ring-white focus-visible:ring-offset-2"
                 >
                   <span>Enroll in {course.className} Batch</span>
-                  <ArrowRight size={18} />
+                  <ArrowRight size={16} />
                 </button>
               </div>
 
-              {/* Trust badges */}
-              <div className="flex flex-wrap items-center gap-4 text-xs text-slate-400 pt-2 font-medium">
-                <span className="flex items-center gap-1 text-emerald-400">
-                  <CheckCircle2 size={14} /> 100% NCERT Coverage
+              {/* Trust notes */}
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-600 dark:text-slate-400 pt-1 font-medium">
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 size={14} className="text-emerald-600 dark:text-emerald-400" />
+                  <span>100% NCERT Coverage</span>
                 </span>
-                <span className="flex items-center gap-1 text-emerald-400">
-                  <CheckCircle2 size={14} /> Biometric Attendance
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 size={14} className="text-emerald-600 dark:text-emerald-400" />
+                  <span>Biometric Attendance</span>
                 </span>
-                <span className="flex items-center gap-1 text-emerald-400">
-                  <CheckCircle2 size={14} /> Weekly WhatsApp Test Reports
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 size={14} className="text-emerald-600 dark:text-emerald-400" />
+                  <span>Weekly WhatsApp Test Reports</span>
                 </span>
               </div>
-
             </div>
 
-            {/* Quick Hero Admission Card Right */}
+            {/* Quick Hero Admission Summary Right */}
             <div className="lg:col-span-5">
-              <div className="rounded-2xl border border-amber-500/30 bg-slate-900/90 p-6 shadow-2xl backdrop-blur-md space-y-5">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                  <div>
-                    <span className="text-[10px] font-black uppercase text-amber-400 tracking-wider">Admission Open 2026-27</span>
-                    <h3 className="font-display font-bold text-lg text-white">{course.className} Tuition Registration</h3>
-                  </div>
-                  <Sparkles className="text-amber-400" size={20} />
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900 p-5 sm:p-6 space-y-4">
+                <div className="border-b border-slate-200 dark:border-slate-800 pb-3">
+                  <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">Admissions Open 2026–27</p>
+                  <h3 className="font-display font-bold text-base sm:text-lg text-slate-900 dark:text-white mt-0.5">
+                    {course.className} Registration Summary
+                  </h3>
                 </div>
 
-                <div className="space-y-3 text-xs">
-                  <div className="flex justify-between py-1.5 border-b border-slate-800/80">
-                    <span className="text-slate-400">Monthly Tuition Fee</span>
-                    <span className="font-bold text-amber-400">{course.monthlyFeeFormatted} / mo</span>
+                <div className="space-y-2.5 text-xs">
+                  <div className="flex justify-between py-1.5 border-b border-slate-200/70 dark:border-slate-800">
+                    <span className="text-slate-500 dark:text-slate-400">Monthly Tuition Fee</span>
+                    <span className="font-bold text-amber-700 dark:text-amber-400 tabular-nums">{course.monthlyFeeFormatted} / mo</span>
                   </div>
-                  <div className="flex justify-between py-1.5 border-b border-slate-800/80">
-                    <span className="text-slate-400">Subjects Included</span>
-                    <span className="font-bold text-white text-right">{course.subjects.join(', ')}</span>
+                  <div className="flex justify-between gap-4 py-1.5 border-b border-slate-200/70 dark:border-slate-800">
+                    <span className="text-slate-500 dark:text-slate-400 shrink-0">Subjects Included</span>
+                    <span className="font-semibold text-slate-900 dark:text-white text-right">{course.subjects.join(', ')}</span>
                   </div>
-                  <div className="flex justify-between py-1.5 border-b border-slate-800/80">
-                    <span className="text-slate-400">Class Timings</span>
-                    <span className="font-bold text-white">{course.timing}</span>
+                  <div className="flex justify-between gap-4 py-1.5 border-b border-slate-200/70 dark:border-slate-800">
+                    <span className="text-slate-500 dark:text-slate-400 shrink-0">Class Timings</span>
+                    <span className="font-semibold text-slate-900 dark:text-white text-right">{course.timing}</span>
                   </div>
-                  <div className="flex justify-between py-1.5 border-b border-slate-800/80">
-                    <span className="text-slate-400">Campus Location</span>
-                    <span className="font-bold text-white">Pihani, Hardoi (Opp. Subhash Park)</span>
+                  <div className="flex justify-between gap-4 py-1.5 border-b border-slate-200/70 dark:border-slate-800">
+                    <span className="text-slate-500 dark:text-slate-400 shrink-0">Campus Location</span>
+                    <span className="font-semibold text-slate-900 dark:text-white text-right">Pihani, Hardoi (Opp. Subhash Park)</span>
                   </div>
                 </div>
 
                 <button
                   id={`btn-card-right-enroll-${course.slug}`}
+                  type="button"
                   onClick={() => onSelectClassForAdmission(course.className)}
-                  className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs uppercase tracking-wider shadow-md transition-all cursor-pointer flex items-center justify-center gap-2"
+                  className="w-full py-2.5 rounded-xl bg-slate-900 dark:bg-amber-500 hover:bg-slate-800 dark:hover:bg-amber-400 text-white dark:text-slate-950 font-semibold text-xs transition-colors cursor-pointer flex items-center justify-center gap-2 min-h-[44px]"
                 >
                   <span>Register Online Now</span>
-                  <ArrowRight size={16} />
+                  <ArrowRight size={15} />
                 </button>
 
-                <p className="text-[11px] text-center text-slate-400">
-                  Or call desk: <a href="tel:8707738284" className="text-amber-400 font-bold hover:underline">8707738284</a> • <a href="https://wa.me/919161586254" target="_blank" rel="noreferrer" className="text-emerald-400 font-bold hover:underline">WhatsApp Support</a>
+                <p className="text-[11px] text-center text-slate-500 dark:text-slate-400">
+                  Or call desk: <a href="tel:8707738284" className="text-amber-700 dark:text-amber-400 font-semibold hover:underline">8707738284</a> · <a href="https://wa.me/919161586254" target="_blank" rel="noreferrer" className="text-emerald-700 dark:text-emerald-400 font-semibold hover:underline">WhatsApp Support</a>
                 </p>
               </div>
             </div>
@@ -424,21 +423,21 @@ export const CourseDetailPage: React.FC<CourseDetailPageProps> = ({
             </div>
 
             {/* Plan 4: Yearly */}
-            <div className="rounded-2xl border border-indigo-200 dark:border-indigo-800 bg-indigo-950 text-white p-6 flex flex-col justify-between shadow-lg space-y-4">
+            <div className="rounded-2xl border border-amber-300 dark:border-amber-500/50 bg-amber-50/50 dark:bg-amber-500/10 p-6 flex flex-col justify-between space-y-4">
               <div>
-                <span className="text-[10px] font-bold uppercase text-amber-400 tracking-wider">Maximum Discount</span>
-                <h3 className="font-display font-bold text-lg text-white">Annual Full Session</h3>
+                <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">Best Value</span>
+                <h3 className="font-display font-bold text-lg text-slate-900 dark:text-white mt-0.5">Annual Full Session</h3>
                 <div className="my-3">
-                  <span className="font-display text-3xl font-black text-amber-400">₹{course.yearlyFee}</span>
-                  <span className="text-xs text-slate-300 font-medium"> / 12 months</span>
+                  <span className="font-display text-3xl font-bold text-slate-900 dark:text-white tabular-nums">₹{course.yearlyFee}</span>
+                  <span className="text-xs text-slate-600 dark:text-slate-400 font-medium"> / 12 months</span>
                 </div>
-                <p className="text-xs text-slate-300 leading-relaxed">Includes free test series & complete printed workbook set.</p>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">Includes free test series &amp; complete printed workbook set.</p>
               </div>
               <button
                 id={`btn-plan-yearly-${course.slug}`}
                 type="button"
                 onClick={() => onSelectClassForAdmission(course.className)}
-                className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs transition-colors cursor-pointer"
+                className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-colors cursor-pointer min-h-[42px]"
               >
                 Select Yearly Plan
               </button>

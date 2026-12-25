@@ -1,5 +1,5 @@
 import React from 'react';
-import { Shield, GraduationCap, Sparkles, Cpu, Linkedin, Instagram } from 'lucide-react';
+import { Shield, GraduationCap, Cpu, Linkedin, Instagram } from 'lucide-react';
 import { LEADERSHIP_CONFIG } from '../../data/leadershipData';
 
 interface LeadershipSectionProps {
@@ -37,24 +37,23 @@ export const LeadershipSection: React.FC<LeadershipSectionProps> = ({
             <div
               key={fm.id}
               id={`card-leadership-${fm.id}`}
-              className={`group rounded-3xl p-6 sm:p-7 flex flex-col justify-between relative overflow-hidden transition-all duration-300 ease-out ${
+              className={`group rounded-2xl p-5 sm:p-6 flex flex-col justify-between relative transition-colors duration-200 bg-white dark:bg-slate-900 ${
                 isPrimary
-                  ? 'bg-gradient-to-br from-white via-amber-50/40 to-amber-100/20 dark:from-slate-900 dark:via-slate-900 dark:to-amber-950/20 border-2 border-amber-400 dark:border-amber-500/60 shadow-lg shadow-amber-500/5 ring-1 ring-amber-400/20 hover:-translate-y-1.5 hover:shadow-xl hover:shadow-amber-500/15 hover:border-amber-500 dark:hover:border-amber-400 hover:ring-amber-400/40'
-                  : 'bg-gradient-to-br from-white via-indigo-50/30 to-slate-50 dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/20 border border-indigo-200/80 dark:border-indigo-800/80 shadow-md hover:-translate-y-1.5 hover:shadow-xl hover:shadow-indigo-500/15 hover:border-indigo-400 dark:hover:border-indigo-500 hover:ring-1 hover:ring-indigo-400/30'
+                  ? 'border border-amber-300 dark:border-amber-500/50 hover:border-amber-400'
+                  : 'border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
               }`}
             >
-              {/* Top Badge */}
+              {/* Top Role Label */}
               <div className="absolute top-4 right-4">
                 {isPrimary ? (
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 dark:bg-amber-400/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 text-[10px] font-black uppercase tracking-wider">
-                    <Sparkles size={12} className="text-amber-500" />
-                    <span>{fm.badge}</span>
-                  </div>
+                  <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                    {fm.badge}
+                  </span>
                 ) : (
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/10 dark:bg-indigo-400/10 border border-indigo-500/30 text-indigo-600 dark:text-indigo-400 text-[10px] font-black uppercase tracking-wider">
-                    <Cpu size={12} className="text-indigo-500" />
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                    <Cpu size={12} />
                     <span>{fm.badge}</span>
-                  </div>
+                  </span>
                 )}
               </div>
 

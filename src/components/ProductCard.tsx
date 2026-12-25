@@ -5,7 +5,6 @@ import {
   BookOpen, 
   Package, 
   ArrowRight, 
-  Sparkles, 
   ShieldCheck, 
   CheckCircle2,
   Tag
@@ -41,10 +40,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
     >
       {/* Featured Badge if flagged by CMS */}
       {product.isFeatured && (
-        <div className="absolute top-3 left-3 z-10 pointer-events-none">
-          <span className="inline-flex items-center gap-1 bg-amber-500 text-white text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full shadow-xs tracking-wider">
-            <Sparkles size={11} />
-            <span>Faculty Choice</span>
+        <div className="absolute top-2.5 left-2.5 z-10 pointer-events-none">
+          <span className="inline-flex items-center bg-amber-500 text-slate-950 text-[10px] font-bold px-2 py-0.5 rounded-md">
+            Recommended
           </span>
         </div>
       )}

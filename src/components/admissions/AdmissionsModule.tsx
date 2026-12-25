@@ -403,10 +403,14 @@ export default function AdmissionsModule() {
 
   const handleRequestClarification = async (adm: AdmissionRecord, note: string) => {
     try {
+      const token = getCachedIdToken() || '';
       const updated = { ...adm, status: 'NEED_MORE_INFO', adminNotes: note };
       const res = await fetch(`/api/admissions/${adm.id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
         credentials: 'include',
         body: JSON.stringify(updated)
       });
@@ -427,9 +431,13 @@ export default function AdmissionsModule() {
     if (!canEdit) return;
     setApprovingId(adm.id);
     try {
+      const token = getCachedIdToken() || '';
       const res = await fetch('/api/admin/approve-enrollment', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
         credentials: 'include',
         body: JSON.stringify({ admissionId: adm.id })
       });

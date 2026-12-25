@@ -603,26 +603,6 @@ export const SEED_TEACHERS: Teacher[] = [
     qualification: 'M.Sc. Mathematics, B.Ed',
     specialty: ['Mathematics', 'Physics'],
     batches: ['Class 10 - Morning Excellence', 'Class 9 - Foundations']
-  },
-  {
-    id: 't2',
-    userId: 'u-teacher-2',
-    name: 'Amit Sharma',
-    email: 'amit.teacher@sunshineclasses.net',
-    phone: '9999900012',
-    qualification: 'M.Sc. Chemistry, B.Ed',
-    specialty: ['Science', 'Chemistry'],
-    batches: ['Class 10 - Morning Excellence', 'Class 8 - Star Batch']
-  },
-  {
-    id: 't3',
-    userId: 'u-teacher-3',
-    name: 'Neha Singh',
-    email: 'neha.teacher@sunshineclasses.net',
-    phone: '9999900013',
-    qualification: 'M.A. English Literature, B.Ed',
-    specialty: ['English', 'Social Science'],
-    batches: ['Class 9 - Foundations', 'Class 8 - Star Batch']
   }
 ];
 
@@ -1634,36 +1614,6 @@ export const SEED_USERS: User[] = [
     mustChangePassword: false,
     forcePasswordChange: false
   },
-  {
-    id: 'u-teacher-2',
-    username: 'amit.sharma',
-    name: 'Amit Sharma',
-    email: 'amit.teacher@sunshineclasses.net',
-    role: 'TEACHER',
-    phone: '9999900012',
-    password: 'Sunshine123',
-    passwordHash: 'Sunshine123',
-    status: 'ACTIVE',
-    active: true,
-    emailVerified: true,
-    mustChangePassword: false,
-    forcePasswordChange: false
-  },
-  {
-    id: 'u-teacher-3',
-    username: 'neha.singh',
-    name: 'Neha Singh',
-    email: 'neha.teacher@sunshineclasses.net',
-    role: 'TEACHER',
-    phone: '9999900013',
-    password: 'Sunshine123',
-    passwordHash: 'Sunshine123',
-    status: 'ACTIVE',
-    active: true,
-    emailVerified: true,
-    mustChangePassword: false,
-    forcePasswordChange: false
-  },
   // Test Students
   {
     id: 'u-student-1',
@@ -1864,14 +1814,14 @@ export const SEED_ATTENDANCE: Attendance[] = [
   { id: 'at3', studentId: 's1', studentName: 'Rahul Verma', class: 'Class 10', date: '2026-06-26', status: 'LATE', markedBy: 'Priyanshu Gupta' },
   { id: 'at4', studentId: 's1', studentName: 'Rahul Verma', class: 'Class 10', date: '2026-06-27', status: 'PRESENT', markedBy: 'Priyanshu Gupta' },
   // Attendance history for s2 (Ananya Sharma)
-  { id: 'at5', studentId: 's2', studentName: 'Ananya Sharma', class: 'Class 9', date: '2026-06-24', status: 'PRESENT', markedBy: 'Neha Singh' },
-  { id: 'at6', studentId: 's2', studentName: 'Ananya Sharma', class: 'Class 9', date: '2026-06-25', status: 'PRESENT', markedBy: 'Neha Singh' },
-  { id: 'at7', studentId: 's2', studentName: 'Ananya Sharma', class: 'Class 9', date: '2026-06-26', status: 'PRESENT', markedBy: 'Neha Singh' },
-  { id: 'at8', studentId: 's2', studentName: 'Ananya Sharma', class: 'Class 9', date: '2026-06-27', status: 'PRESENT', markedBy: 'Neha Singh' },
+  { id: 'at5', studentId: 's2', studentName: 'Ananya Sharma', class: 'Class 9', date: '2026-06-24', status: 'PRESENT', markedBy: 'Priyanshu Gupta' },
+  { id: 'at6', studentId: 's2', studentName: 'Ananya Sharma', class: 'Class 9', date: '2026-06-25', status: 'PRESENT', markedBy: 'Priyanshu Gupta' },
+  { id: 'at7', studentId: 's2', studentName: 'Ananya Sharma', class: 'Class 9', date: '2026-06-26', status: 'PRESENT', markedBy: 'Priyanshu Gupta' },
+  { id: 'at8', studentId: 's2', studentName: 'Ananya Sharma', class: 'Class 9', date: '2026-06-27', status: 'PRESENT', markedBy: 'Priyanshu Gupta' },
   // Attendance history for s3 (Aryan Patel)
-  { id: 'at9', studentId: 's3', studentName: 'Aryan Patel', class: 'Class 8', date: '2026-06-25', status: 'PRESENT', markedBy: 'Amit Sharma' },
-  { id: 'at10', studentId: 's3', studentName: 'Aryan Patel', class: 'Class 8', date: '2026-06-26', status: 'ABSENT', markedBy: 'Amit Sharma' },
-  { id: 'at11', studentId: 's3', studentName: 'Aryan Patel', class: 'Class 8', date: '2026-06-27', status: 'PRESENT', markedBy: 'Amit Sharma' }
+  { id: 'at9', studentId: 's3', studentName: 'Aryan Patel', class: 'Class 8', date: '2026-06-25', status: 'PRESENT', markedBy: 'Priyanshu Gupta' },
+  { id: 'at10', studentId: 's3', studentName: 'Aryan Patel', class: 'Class 8', date: '2026-06-26', status: 'ABSENT', markedBy: 'Priyanshu Gupta' },
+  { id: 'at11', studentId: 's3', studentName: 'Aryan Patel', class: 'Class 8', date: '2026-06-27', status: 'PRESENT', markedBy: 'Priyanshu Gupta' }
 ];
 
 export const SEED_FEE_STATUS: FeeStatus[] = [
@@ -1906,9 +1856,9 @@ export const SEED_STUDENT_MARKS: StudentMark[] = [
 
 export const SEED_HOMEWORK: Homework[] = [
   { id: 'hw1', title: 'Quadratic Equations Exercise 4.2', description: 'Solve all questions from Exercise 4.2 of NCERT textbook and show steps clearly in your notebook.', class: 'Class 10', subject: 'Mathematics', date: '2026-06-25', dueDate: '2026-06-28', teacherId: 't1', teacherName: 'Priyanshu Gupta' },
-  { id: 'hw2', title: 'Chemical Reactions Balancing', description: 'Balance the 15 equations provided in the sheet. Upload a clean photograph or PDF of the completed work.', class: 'Class 10', subject: 'Science', date: '2026-06-26', dueDate: '2026-06-29', teacherId: 't2', teacherName: 'Amit Sharma' },
+  { id: 'hw2', title: 'Chemical Reactions Balancing', description: 'Balance the 15 equations provided in the sheet. Upload a clean photograph or PDF of the completed work.', class: 'Class 10', subject: 'Science', date: '2026-06-26', dueDate: '2026-06-29', teacherId: 't1', teacherName: 'Priyanshu Gupta' },
   { id: 'hw3', title: 'Class 9 Coordinate Geometry Practice', description: 'Complete questions 1 to 8 from textbook section 3.2.', class: 'Class 9', subject: 'Mathematics', date: '2026-06-25', dueDate: '2026-06-28', teacherId: 't1', teacherName: 'Priyanshu Gupta' },
-  { id: 'hw4', title: 'Class 8 Cell Structure Diagram & Notes', description: 'Draw labeled diagrams of Plant Cell vs Animal Cell.', class: 'Class 8', subject: 'Science', date: '2026-06-26', dueDate: '2026-06-29', teacherId: 't2', teacherName: 'Amit Sharma' }
+  { id: 'hw4', title: 'Class 8 Cell Structure Diagram & Notes', description: 'Draw labeled diagrams of Plant Cell vs Animal Cell.', class: 'Class 8', subject: 'Science', date: '2026-06-26', dueDate: '2026-06-29', teacherId: 't1', teacherName: 'Priyanshu Gupta' }
 ];
 
 export const SEED_HOMEWORK_SUBMISSIONS: HomeworkSubmission[] = [

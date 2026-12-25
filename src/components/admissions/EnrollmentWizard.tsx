@@ -14,7 +14,7 @@ import {
   MapPin, 
   Upload, 
   FileText, 
-  Sparkles, 
+  Loader2, 
   ShieldCheck, 
   AlertCircle,
   Clock,
@@ -305,29 +305,26 @@ export const EnrollmentWizard: React.FC<EnrollmentWizardProps> = ({
 
   return (
     <div className="w-full max-w-4xl mx-auto bg-white rounded-3xl border border-slate-200/80 shadow-xl overflow-hidden font-sans">
-      {/* Header Banner */}
-      <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white p-6 md:p-8 relative overflow-hidden">
-        <div className="absolute right-0 top-0 opacity-10 pointer-events-none">
-          <School size={200} />
-        </div>
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      {/* Header */}
+      <div className="bg-white border-b border-slate-200 p-5 md:p-7">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded-full text-[10px] font-bold tracking-wider uppercase mb-2">
-              <Sparkles size={12} />
-              <span>Academic Session 2026–27 Enrollment</span>
-            </div>
-            <h2 className="text-2xl md:text-3xl font-extrabold tracking-tight">
+            <p className="text-xs font-semibold text-amber-700 mb-1">
+              Academic Session 2026–27 Enrollment
+            </p>
+            <h2 className="text-xl md:text-2xl font-bold tracking-tight text-slate-900">
               {existingApplication ? 'Update & Resubmit Enrollment' : 'Sunshine Classes Student Enrollment'}
             </h2>
-            <p className="text-xs text-slate-300 mt-1 font-medium max-w-xl">
+            <p className="text-xs text-slate-600 mt-1 max-w-xl">
               One-time account application. No duplicate forms or paperwork required.
             </p>
           </div>
           {onCancel && (
             <button
+              id="btn-wizard-cancel"
               type="button"
               onClick={onCancel}
-              className="self-start md:self-auto px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold transition-all cursor-pointer"
+              className="self-start md:self-auto px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
             >
               Cancel
             </button>
@@ -335,7 +332,7 @@ export const EnrollmentWizard: React.FC<EnrollmentWizardProps> = ({
         </div>
 
         {/* Progress Bar Header */}
-        <div className="mt-8 grid grid-cols-5 gap-1 md:gap-2">
+        <div className="mt-6 grid grid-cols-5 gap-1 md:gap-2">
           {stepTitles.map((st) => {
             const Icon = st.icon;
             const isDone = currentStep > st.num;
@@ -343,17 +340,17 @@ export const EnrollmentWizard: React.FC<EnrollmentWizardProps> = ({
             return (
               <div key={st.num} className="flex flex-col items-center text-center">
                 <div 
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs transition-all ${
+                  className={`w-9 h-9 rounded-lg flex items-center justify-center font-bold text-xs transition-colors ${
                     isDone 
-                      ? 'bg-emerald-500 text-white shadow-xs' 
+                      ? 'bg-emerald-600 text-white' 
                       : isCurrent 
-                      ? 'bg-amber-500 text-slate-950 ring-4 ring-amber-500/30 font-extrabold shadow-md' 
-                      : 'bg-white/10 text-slate-400'
+                      ? 'bg-amber-500 text-slate-950 ring-2 ring-amber-500/30 font-extrabold' 
+                      : 'bg-slate-100 text-slate-500'
                   }`}
                 >
                   {isDone ? <Check size={16} /> : <Icon size={16} />}
                 </div>
-                <span className={`text-[10px] font-bold mt-1.5 hidden sm:block ${isCurrent ? 'text-amber-300' : isDone ? 'text-emerald-400' : 'text-slate-400'}`}>
+                <span className={`text-[10px] font-semibold mt-1.5 hidden sm:block ${isCurrent ? 'text-amber-700' : isDone ? 'text-emerald-700' : 'text-slate-500'}`}>
                   {st.name}
                 </span>
               </div>
@@ -838,7 +835,7 @@ export const EnrollmentWizard: React.FC<EnrollmentWizardProps> = ({
             >
               {isSubmitting ? (
                 <>
-                  <Sparkles className="animate-spin" size={16} />
+                  <Loader2 className="animate-spin" size={16} />
                   <span>Submitting Application...</span>
                 </>
               ) : (

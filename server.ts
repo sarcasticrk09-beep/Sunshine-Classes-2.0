@@ -7,7 +7,7 @@ import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
-import { EmailService, getSmtpStatus, isValidEmailAddress } from "./src/server/notifications/EmailService";
+import { EmailService, escapeHtml, getSmtpStatus, isValidEmailAddress } from "./src/server/notifications/EmailService";
 import helmet from "helmet";
 import compression from "compression";
 import cors from "cors";
@@ -90,9 +90,17 @@ import {
   setDoc,
   deleteDoc,
   runTransaction,
+  memoryStore,
+  isServerSupabaseConfigured,
   AdminDocRefAdapter,
   AdminDocSnapAdapter
 } from "./src/server/shared/db";
+import {
+  readPrivateCollection,
+  writePrivateCollection,
+  upsertPrivateItem,
+  deletePrivateItem
+} from "./src/server/shared/privateStore";
 
 export {
   doc,
@@ -586,25 +594,201 @@ async function startServer() {
     // Silent catch
   }
 
-  // Support Tickets for unsuccessful/failed enrollment attempts
-  const supportTickets: Array<{
+  // Support Tickets, Callbacks & Website Enquiries (durable private store + DB)
+  type SupportTicketType = 'CALLBACK_INQUIRY' | 'CONTACT_INQUIRY' | 'ENROLLMENT_SUPPORT';
+  type SupportTicketStatus = 'PENDING' | 'CONTACTED' | 'RESOLVED' | 'IGNORED';
+  interface SupportTicketRecord {
     id: string;
     studentName: string;
     email: string;
     mobile: string;
     className: string;
+    type: SupportTicketType;
     errorMessage: string;
     notes?: string;
-    status: 'PENDING' | 'RESOLVED' | 'IGNORED';
+    status: SupportTicketStatus;
     timestamp: string;
-  }> = [];
+    updatedAt?: string;
+    inquiryId?: string;
+  }
 
-  // Load initial support tickets on startup from database asynchronously
+  const normalizeTicketType = (rawType?: string, rawError?: string): SupportTicketType => {
+    const candidate = String(rawType || rawError || '').trim().toUpperCase();
+    if (candidate === 'CALLBACK_INQUIRY') return 'CALLBACK_INQUIRY';
+    if (candidate === 'CONTACT_INQUIRY') return 'CONTACT_INQUIRY';
+    return 'ENROLLMENT_SUPPORT';
+  };
+
+  const supportTickets: SupportTicketRecord[] = [];
+  const ADMIN_PIPELINE_ROLES = ['FOUNDER', 'CO_FOUNDER', 'SUPER_ADMIN', 'ADMIN', 'RECEPTION'];
+
+  const mergeByIdSorted = <T extends { id: string; timestamp?: string; createdAt?: string; date?: string }>(
+    ...lists: T[][]
+  ): T[] => {
+    const map = new Map<string, T>();
+    for (const list of lists) {
+      if (!Array.isArray(list)) continue;
+      for (const item of list) {
+        if (!item || !item.id) continue;
+        const prev = map.get(item.id);
+        map.set(item.id, prev ? { ...prev, ...item } : item);
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => {
+      const ta = Date.parse(String(a.timestamp || a.createdAt || a.date || 0)) || 0;
+      const tb = Date.parse(String(b.timestamp || b.createdAt || b.date || 0)) || 0;
+      return tb - ta;
+    });
+  };
+
+  interface NotificationDispatchRecord {
+    id: string;
+    eventType: 'ADMISSION_SUBMITTED' | 'ADMISSION_APPROVED' | 'CALLBACK_INQUIRY' | 'CONTACT_INQUIRY' | 'ENROLLMENT_SUPPORT';
+    referenceId: string;
+    recipient: string;
+    title: string;
+    channels: {
+      inApp: { status: 'SENT' | 'FAILED'; detail: string };
+      email: { status: 'SENT' | 'SKIPPED_UNCONFIGURED' | 'SKIPPED_NO_EMAIL' | 'FAILED'; detail: string };
+      whatsapp: { status: 'SKIPPED_UNCONFIGURED' | 'QUEUED'; detail: string };
+    };
+    timestamp: string;
+  }
+
+  const recordNotificationDispatch = async (params: {
+    eventType: NotificationDispatchRecord['eventType'];
+    referenceId: string;
+    title: string;
+    summary: string;
+    recipientEmail?: string;
+    recipientName?: string;
+  }): Promise<NotificationDispatchRecord> => {
+    const timestamp = new Date().toISOString();
+    const smtpStatus = getSmtpStatus();
+    const adminAlertEmail = process.env.ADMIN_ALERT_EMAIL || process.env.SMTP_USER || '';
+    const targetEmail =
+      params.eventType === 'ADMISSION_APPROVED'
+        ? (isValidEmailAddress(params.recipientEmail) && !params.recipientEmail.endsWith('@sunshineclasses.net')
+            ? params.recipientEmail
+            : '')
+        : (isValidEmailAddress(adminAlertEmail) ? adminAlertEmail : '');
+
+    let emailOutcome: NotificationDispatchRecord['channels']['email'];
+    if (!smtpStatus.configured) {
+      emailOutcome = {
+        status: 'SKIPPED_UNCONFIGURED',
+        detail: 'SMTP/Brevo credentials are not configured.'
+      };
+    } else if (!targetEmail) {
+      emailOutcome = {
+        status: 'SKIPPED_NO_EMAIL',
+        detail: 'No recipient email address available for this event.'
+      };
+    } else {
+      try {
+        await EmailService.sendMail({
+          to: targetEmail,
+          subject: `[Sunshine Classes] ${params.title}`,
+          html: `<div style="font-family:sans-serif;max-width:560px;margin:0 auto;padding:20px;border:1px solid #e2e8f0;border-radius:10px;">
+            <h2 style="margin:0 0 8px;color:#0f172a;">${escapeHtml(params.title)}</h2>
+            <p style="margin:0 0 12px;color:#334155;font-size:14px;">${escapeHtml(params.summary)}</p>
+            <p style="margin:0;color:#64748b;font-size:12px;">Reference ID: ${escapeHtml(params.referenceId)} • ${escapeHtml(timestamp)}</p>
+          </div>`
+        });
+        emailOutcome = { status: 'SENT', detail: `Dispatched to ${targetEmail}` };
+      } catch (err: any) {
+        emailOutcome = { status: 'FAILED', detail: err?.message || 'SMTP send failed.' };
+      }
+    }
+
+    const whatsappConfigured = Boolean(process.env.WHATSAPP_API_TOKEN || process.env.TWILIO_ACCOUNT_SID);
+    const record: NotificationDispatchRecord = {
+      id: `disp-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      eventType: params.eventType,
+      referenceId: params.referenceId,
+      recipient: params.recipientName || 'Admin',
+      title: params.title,
+      channels: {
+        inApp: { status: 'SENT', detail: 'Saved to admin notifications store.' },
+        email: emailOutcome,
+        whatsapp: whatsappConfigured
+          ? { status: 'QUEUED', detail: 'Provider configured; dispatch manually from WhatsApp Hub.' }
+          : { status: 'SKIPPED_UNCONFIGURED', detail: 'WhatsApp Cloud / Twilio API token not configured.' }
+      },
+      timestamp
+    };
+    upsertPrivateItem('notification_dispatches', record, 200);
+    return record;
+  };
+
+  // Synchronous startup hydration from private disk store (+ legacy public/data_store admissions seed)
+  try {
+    const publicAdmPath = path.join(process.cwd(), 'public', 'data_store', 'admissions.json');
+    if (fs.existsSync(publicAdmPath)) {
+      const parsed = JSON.parse(fs.readFileSync(publicAdmPath, 'utf-8'));
+      const legacyItems = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.items) ? parsed.items : []);
+      if (legacyItems.length > 0) {
+        if (!memoryStore['admissions']) memoryStore['admissions'] = {};
+        for (const adm of legacyItems) {
+          if (adm?.id && !memoryStore['admissions'][adm.id]) {
+            memoryStore['admissions'][adm.id] = adm;
+          }
+        }
+      }
+    }
+
+    const diskTickets = readPrivateCollection<SupportTicketRecord>('support_tickets').map((t) => ({
+      ...t,
+      type: normalizeTicketType(t.type, t.errorMessage)
+    }));
+    if (diskTickets.length > 0) {
+      supportTickets.push(...diskTickets);
+      if (!memoryStore['support_tickets']) memoryStore['support_tickets'] = {};
+      for (const t of diskTickets) memoryStore['support_tickets'][t.id] = t;
+    }
+
+    const diskInquiries = readPrivateCollection<any>('inquiries');
+    if (diskInquiries.length > 0) {
+      if (!memoryStore['inquiries']) memoryStore['inquiries'] = {};
+      for (const inq of diskInquiries) {
+        if (inq?.id) memoryStore['inquiries'][inq.id] = inq;
+      }
+    }
+
+    const diskAdmissions = readPrivateCollection<any>('admissions');
+    if (diskAdmissions.length > 0) {
+      if (!memoryStore['admissions']) memoryStore['admissions'] = {};
+      for (const adm of diskAdmissions) {
+        if (adm?.id) memoryStore['admissions'][adm.id] = { ...(memoryStore['admissions'][adm.id] || {}), ...adm };
+      }
+    }
+
+    const diskNotifications = readPrivateCollection<any>('notifications');
+    if (diskNotifications.length > 0) {
+      if (!memoryStore['notifications']) memoryStore['notifications'] = {};
+      for (const n of diskNotifications) {
+        if (n?.id) memoryStore['notifications'][n.id] = n;
+      }
+    }
+  } catch (err: any) {
+    console.warn("[Startup] Private store hydration notice:", err?.message);
+  }
+
+  // Also load any additional tickets from database asynchronously
   try {
     getDocs(collection(db, 'support_tickets')).then((snap: any) => {
       if (!snap.empty) {
-        const loaded = snap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
-        supportTickets.push(...loaded);
+        const loaded = snap.docs.map((d: any) => {
+          const data = d.data() || {};
+          return {
+            id: d.id,
+            ...data,
+            type: normalizeTicketType(data.type, data.errorMessage)
+          } as SupportTicketRecord;
+        });
+        const merged = mergeByIdSorted(supportTickets, loaded);
+        supportTickets.length = 0;
+        supportTickets.push(...merged.slice(0, 500));
         console.log(`[Startup] Loaded ${supportTickets.length} persisted support tickets.`);
       }
     }).catch((err: any) => {
@@ -1002,10 +1186,26 @@ async function startServer() {
           transaction.set(doc(db, 'notifications', newNotification.id), newNotification);
           transaction.set(doc(db, 'audit_logs', newAuditLog.id), newAuditLog);
         });
+        // Durable private disk backup so online admissions survive restarts even without Supabase env vars
+        upsertPrivateItem('admissions', newAdmission, 2000);
+        upsertPrivateItem('notifications', newNotification, 500);
+
+        const verifyAdm = await getDoc(doc(db, 'admissions', enrollmentId));
+        if (!verifyAdm.exists()) {
+          throw new Error(`Admission write verification failed for ${enrollmentId}.`);
+        }
       } catch (txErr: any) {
         logEnrollmentEvent("ERROR", "Database Transaction failed during enrollment", null, txErr.message);
         throw txErr;
       }
+
+      const dispatch = await recordNotificationDispatch({
+        eventType: 'ADMISSION_SUBMITTED',
+        referenceId: enrollmentId,
+        title: newNotification.title,
+        summary: `${sName} applied for ${sClass} (Mobile: ${sMobile}).`,
+        recipientName: sName
+      });
 
       logEnrollmentEvent("INFO", `Admission application submitted successfully in ${Date.now() - startTime}ms. Enrollment ID: ${enrollmentId}`);
       return res.status(201).json({
@@ -1013,6 +1213,7 @@ async function startServer() {
         admissionId: enrollmentId,
         admission: newAdmission,
         notification: newNotification,
+        dispatch,
         auditLog: newAuditLog,
         message: "Your admission application has been submitted successfully! It is pending administrative review."
       });
@@ -1027,7 +1228,7 @@ async function startServer() {
   });
 
   // --- Start of Enrollment Health & Telemetry Dashboard APIs ---
-  app.get("/api/admin/enrollment-health", async (req, res) => {
+  app.get("/api/admin/enrollment-health", authMiddleware, roleMiddleware(ADMIN_PIPELINE_ROLES), async (req, res) => {
     try {
       const [admissionsSnap, auditSnap, telemetrySnap] = await Promise.all([
         getDocs(collection(db, 'admissions')),
@@ -1035,7 +1236,10 @@ async function startServer() {
         getDocs(collection(db, 'telemetry_logs')).catch(() => ({ empty: true, docs: [] }))
       ]);
 
-      const admissionsList = admissionsSnap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
+      const admissionsList = mergeByIdSorted(
+        readPrivateCollection<any>('admissions'),
+        admissionsSnap.docs.map((d: any) => ({ id: d.id, ...d.data() }))
+      );
       const auditLogs = auditSnap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
 
       if (!telemetrySnap.empty) {
@@ -1080,84 +1284,321 @@ async function startServer() {
     }
   });
 
-  // POST /api/support-tickets - Submit a support ticket for failed enrollment
-  app.post("/api/support-tickets", async (req, res) => {
+  const publicInquirySchema = z.object({
+    studentName: z.string().trim().min(2, "Name must be at least 2 characters.").max(120, "Name is too long."),
+    email: z.string().trim().email("Please enter a valid email address.").max(160).optional().or(z.literal("")),
+    mobile: z.string().transform((v) => v.replace(/\D/g, "")).refine((v) => /^[0-9]{10}$/.test(v), "Please enter a valid 10-digit mobile number."),
+    className: z.string().trim().min(1, "Class is required.").max(60),
+    errorMessage: z.string().trim().max(500).optional().default(""),
+    notes: z.string().trim().max(2000).optional().default(""),
+    type: z.enum(["CALLBACK_INQUIRY", "CONTACT_INQUIRY", "ENROLLMENT_SUPPORT"]).optional()
+  });
+
+  const handlePublicTicketOrInquirySubmit = async (req: express.Request, res: express.Response) => {
     try {
-      const { studentName, email, mobile, className, errorMessage, notes } = req.body;
-      if (!studentName || !mobile || !className) {
-        return res.status(400).json({ status: "error", message: "Student Name, Class, and Mobile Number are required." });
+      const parsed = publicInquirySchema.safeParse({
+        studentName: req.body?.studentName ?? req.body?.name ?? "",
+        email: req.body?.email ?? "",
+        mobile: String(req.body?.mobile ?? req.body?.phone ?? ""),
+        className: req.body?.className ?? req.body?.class ?? "Class 10",
+        errorMessage: req.body?.errorMessage ?? "",
+        notes: req.body?.notes ?? req.body?.message ?? "",
+        type: req.body?.type
+      });
+
+      if (!parsed.success) {
+        return res.status(400).json({
+          status: "error",
+          message: parsed.error.issues[0]?.message || "Please check all required fields."
+        });
       }
 
-      const ticket = {
-        id: `ticket-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-        studentName: studentName.trim(),
-        email: (email || "").trim(),
-        mobile: mobile.trim(),
-        className: className.trim(),
-        errorMessage: (errorMessage || "N/A").trim(),
-        notes: (notes || "").trim(),
-        status: "PENDING" as const,
-        timestamp: new Date().toISOString()
+      const data = parsed.data;
+      const ticketType = normalizeTicketType(data.type, data.errorMessage);
+      const nowIso = new Date().toISOString();
+      const todayStr = nowIso.split('T')[0];
+      const ticketId = `ticket-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+      const inquiryId = ticketType === 'ENROLLMENT_SUPPORT' ? undefined : `inq-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+
+      const ticket: SupportTicketRecord = {
+        id: ticketId,
+        studentName: data.studentName,
+        email: data.email || "",
+        mobile: data.mobile,
+        className: data.className,
+        type: ticketType,
+        errorMessage: data.errorMessage || ticketType,
+        notes: data.notes || "",
+        status: "PENDING",
+        timestamp: nowIso,
+        inquiryId
       };
 
-      supportTickets.unshift(ticket);
-      if (supportTickets.length > 500) {
-        supportTickets.pop();
-      }
-
-      // Persist to database collection
+      // Durable server-private write first so we only return 201 when truly saved
+      upsertPrivateItem('support_tickets', ticket, 500);
       await setDoc(doc(db, 'support_tickets', ticket.id), ticket, { merge: true });
 
-      logEnrollmentEvent("WARNING", `New enrollment failure report received from ${ticket.studentName} for class ${ticket.className}.`, { ticketId: ticket.id });
+      const existingIdx = supportTickets.findIndex((t) => t.id === ticket.id);
+      if (existingIdx !== -1) supportTickets[existingIdx] = ticket;
+      else supportTickets.unshift(ticket);
+      if (supportTickets.length > 500) supportTickets.pop();
 
-      return res.status(201).json({ status: "success", ticketId: ticket.id, message: "Ticket submitted successfully." });
+      // Mirror public callbacks & contact inquiries into the unified `inquiries` collection too
+      if (inquiryId) {
+        const inquiryDoc = {
+          id: inquiryId,
+          name: ticket.studentName,
+          mobile: ticket.mobile,
+          whatsapp: ticket.mobile,
+          className: ticket.className,
+          notes: `[${ticketType === 'CALLBACK_INQUIRY' ? 'Callback' : 'Contact Form'}] ${ticket.notes || ''}`.trim(),
+          status: 'PENDING' as const,
+          date: todayStr,
+          timestamp: nowIso,
+          source: ticketType,
+          ticketId
+        };
+        upsertPrivateItem('inquiries', inquiryDoc, 500);
+        await setDoc(doc(db, 'inquiries', inquiryId), inquiryDoc, { merge: true });
+      }
+
+      const notifTitle =
+        ticketType === 'CALLBACK_INQUIRY'
+          ? 'New Callback Request'
+          : ticketType === 'CONTACT_INQUIRY'
+          ? 'New Website Inquiry'
+          : 'New Enrollment Support Report';
+      const notifDoc = {
+        id: `notif-inq-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
+        title: notifTitle,
+        content: `${ticket.studentName} (${ticket.className}) — ${ticket.mobile}`,
+        category: 'ANNOUNCEMENT',
+        targetRole: 'ADMIN',
+        date: todayStr,
+        isRead: false
+      };
+      upsertPrivateItem('notifications', notifDoc, 500);
+      setDoc(doc(db, 'notifications', notifDoc.id), notifDoc, { merge: true }).catch(() => {});
+
+      const dispatch = await recordNotificationDispatch({
+        eventType: ticketType,
+        referenceId: ticket.id,
+        title: notifTitle,
+        summary: `${ticket.studentName} (${ticket.className}, Mobile: ${ticket.mobile})${ticket.notes ? ` — ${ticket.notes}` : ''}`,
+        recipientName: ticket.studentName
+      });
+
+      logEnrollmentEvent("INFO", `${notifTitle} received from ${ticket.studentName} (${ticket.className}).`, { ticketId: ticket.id, type: ticketType });
+
+      return res.status(201).json({
+        status: "success",
+        ticketId: ticket.id,
+        inquiryId,
+        type: ticketType,
+        dispatch,
+        message: "Request submitted successfully."
+      });
     } catch (err: any) {
       console.error("[Support Ticket API Error]:", err);
-      return res.status(500).json({ status: "error", message: err.message || "Failed to submit report." });
+      return res.status(500).json({ status: "error", message: "Could not save your request right now. Please try again or contact us on WhatsApp." });
+    }
+  };
+
+  // POST /api/support-tickets and /api/enquiries - Unified public intake for callbacks, contact inquiries & enrollment support
+  app.post("/api/support-tickets", actionLimiter, handlePublicTicketOrInquirySubmit);
+  app.post("/api/enquiries", actionLimiter, handlePublicTicketOrInquirySubmit);
+
+  // GET /api/admin/pipeline-status - Staff-only integrity audit & notification dispatch overview
+  app.get("/api/admin/pipeline-status", authMiddleware, roleMiddleware(ADMIN_PIPELINE_ROLES), async (_req, res) => {
+    try {
+      const admSnap = await getDocs(collection(db, 'admissions'));
+      const allAdmissions = mergeByIdSorted(
+        readPrivateCollection<any>('admissions'),
+        admSnap.docs.map((d: any) => ({ id: d.id, ...d.data() }))
+      ).filter((a: any) => String(a.status || '').toUpperCase() !== 'DELETED');
+
+      const integrityIssues = allAdmissions.filter((a: any) =>
+        !a.studentName || !a.className || !a.mobile || !a.status
+      ).length;
+
+      const diskTickets = readPrivateCollection<SupportTicketRecord>('support_tickets').map((t) => ({
+        ...t,
+        type: normalizeTicketType(t.type, t.errorMessage)
+      }));
+      const allTickets = mergeByIdSorted(supportTickets, diskTickets);
+      const dispatches = readPrivateCollection<NotificationDispatchRecord>('notification_dispatches').slice(0, 25);
+      const notifications = readPrivateCollection<any>('notifications').slice(0, 25);
+      const smtp = getSmtpStatus();
+      const whatsappConfigured = Boolean(process.env.WHATSAPP_API_TOKEN || process.env.TWILIO_ACCOUNT_SID);
+
+      return res.status(200).json({
+        status: 'success',
+        checkedAt: new Date().toISOString(),
+        storage: {
+          privateDiskActive: true,
+          inMemoryActive: true,
+          cloudDbConfigured: isServerSupabaseConfigured
+        },
+        channels: {
+          inAppActive: true,
+          smtpConfigured: smtp.configured,
+          smtpProvider: smtp.provider,
+          whatsappConfigured
+        },
+        admissions: {
+          total: allAdmissions.length,
+          approved: allAdmissions.filter((a: any) => a.status === 'APPROVED').length,
+          pending: allAdmissions.filter((a: any) => a.status === 'PENDING').length,
+          needMoreInfo: allAdmissions.filter((a: any) => a.status === 'NEED_MORE_INFO').length,
+          rejected: allAdmissions.filter((a: any) => a.status === 'REJECTED').length,
+          integrityIssues
+        },
+        enquiries: {
+          total: allTickets.length,
+          pending: allTickets.filter((t) => t.status === 'PENDING').length,
+          contacted: allTickets.filter((t) => t.status === 'CONTACTED').length,
+          resolved: allTickets.filter((t) => t.status === 'RESOLVED').length,
+          ignored: allTickets.filter((t) => t.status === 'IGNORED').length,
+          callbacks: allTickets.filter((t) => t.type === 'CALLBACK_INQUIRY').length,
+          contact: allTickets.filter((t) => t.type === 'CONTACT_INQUIRY').length,
+          support: allTickets.filter((t) => t.type === 'ENROLLMENT_SUPPORT').length
+        },
+        dispatches,
+        recentNotifications: notifications
+      });
+    } catch (err: any) {
+      console.error("[Pipeline Status Error]:", err);
+      return res.status(500).json({ status: 'error', message: 'Failed to inspect pipeline status.' });
     }
   });
 
-  // GET /api/admin/support-tickets - Retrieve all failure report tickets
-  app.get("/api/admin/support-tickets", async (req, res) => {
+  // GET /api/admin/support-tickets - Staff-only list of all enquiries, callbacks & enrollment support tickets
+  app.get("/api/admin/support-tickets", authMiddleware, roleMiddleware(ADMIN_PIPELINE_ROLES), async (_req, res) => {
     try {
-      const snap = await getDocs(collection(db, 'support_tickets'));
-      if (!snap.empty) {
-        const dbTickets = snap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
-        supportTickets.length = 0;
-        supportTickets.push(...dbTickets);
+      const diskTickets = readPrivateCollection<SupportTicketRecord>('support_tickets').map((t) => ({
+        ...t,
+        type: normalizeTicketType(t.type, t.errorMessage)
+      }));
+      let dbTickets: SupportTicketRecord[] = [];
+      try {
+        const snap = await getDocs(collection(db, 'support_tickets'));
+        if (!snap.empty) {
+          dbTickets = snap.docs.map((d: any) => {
+            const data = d.data() || {};
+            return {
+              id: d.id,
+              ...data,
+              type: normalizeTicketType(data.type, data.errorMessage)
+            } as SupportTicketRecord;
+          });
+        }
+      } catch {
+        // Private disk store remains source of truth if remote DB is unreachable
       }
-      return res.status(200).json({ status: "success", data: supportTickets });
+
+      const merged = mergeByIdSorted(supportTickets, diskTickets, dbTickets).slice(0, 500);
+      supportTickets.length = 0;
+      supportTickets.push(...merged);
+      writePrivateCollection('support_tickets', merged);
+
+      return res.status(200).json({ status: "success", data: merged });
     } catch (err: any) {
       console.error("[Admin Get Tickets Error]:", err);
-      return res.status(500).json({ status: "error", message: err.message || "Failed to retrieve tickets." });
+      return res.status(500).json({ status: "error", message: "Failed to retrieve enquiries and support tickets." });
     }
   });
 
-  // POST /api/admin/update-support-ticket - Resolve/Ignore tickets
-  app.post("/api/admin/update-support-ticket", async (req, res) => {
+  // POST /api/admin/update-support-ticket - Staff-only status update
+  app.post("/api/admin/update-support-ticket", authMiddleware, roleMiddleware(ADMIN_PIPELINE_ROLES), async (req, res) => {
     try {
-      const { ticketId, status } = req.body;
-      if (!ticketId || !status) {
-        return res.status(400).json({ status: "error", message: "ticketId and status are required." });
+      const statusSchema = z.object({
+        ticketId: z.string().trim().min(1, "ticketId is required."),
+        status: z.enum(['PENDING', 'CONTACTED', 'RESOLVED', 'IGNORED'])
+      });
+      const parsed = statusSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ status: "error", message: parsed.error.issues[0]?.message || "Invalid ticket update payload." });
       }
 
-      await setDoc(doc(db, 'support_tickets', ticketId), { status, updatedAt: new Date().toISOString() }, { merge: true });
+      const { ticketId, status } = parsed.data;
+      const updatedAt = new Date().toISOString();
 
-      const idx = supportTickets.findIndex(t => t.id === ticketId);
-      if (idx !== -1) {
-        supportTickets[idx].status = status;
+      const diskTickets = readPrivateCollection<SupportTicketRecord>('support_tickets');
+      const target =
+        supportTickets.find((t) => t.id === ticketId) ||
+        diskTickets.find((t) => t.id === ticketId);
+
+      if (!target) {
+        return res.status(404).json({ status: "error", message: "Ticket or enquiry not found." });
       }
 
-      logEnrollmentEvent("INFO", `Enrollment failure ticket ${ticketId} updated to ${status}.`);
+      const updatedTicket: SupportTicketRecord = {
+        ...target,
+        type: normalizeTicketType(target.type, target.errorMessage),
+        status,
+        updatedAt
+      };
 
-      return res.status(200).json({ status: "success", message: `Ticket status updated to ${status}.` });
+      upsertPrivateItem('support_tickets', updatedTicket, 500);
+      await setDoc(doc(db, 'support_tickets', ticketId), { status, updatedAt }, { merge: true });
+
+      const idx = supportTickets.findIndex((t) => t.id === ticketId);
+      if (idx !== -1) supportTickets[idx] = updatedTicket;
+      else supportTickets.unshift(updatedTicket);
+
+      // Keep mirrored inquiry status in sync
+      if (updatedTicket.inquiryId) {
+        const mappedStatus = status === 'IGNORED' ? 'RESOLVED' : status;
+        const diskInquiries = readPrivateCollection<any>('inquiries');
+        const matchedInq = diskInquiries.find((i: any) => i.id === updatedTicket.inquiryId || i.ticketId === ticketId);
+        if (matchedInq) {
+          const nextInq = { ...matchedInq, status: mappedStatus, updatedAt };
+          upsertPrivateItem('inquiries', nextInq, 500);
+          setDoc(doc(db, 'inquiries', matchedInq.id), { status: mappedStatus, updatedAt }, { merge: true }).catch(() => {});
+        }
+      }
+
+      logEnrollmentEvent("INFO", `Ticket/enquiry ${ticketId} updated to ${status}.`);
+
+      return res.status(200).json({ status: "success", data: updatedTicket, message: `Status updated to ${status}.` });
     } catch (err: any) {
       console.error("[Admin Update Ticket Error]:", err);
-      return res.status(500).json({ status: "error", message: err.message || "Failed to update ticket." });
+      return res.status(500).json({ status: "error", message: "Failed to update status." });
     }
   });
 
-  app.post("/api/admin/retry-enrollment", async (req, res) => {
+  // DELETE /api/admin/support-tickets/:id - Staff-only cleanup
+  app.delete("/api/admin/support-tickets/:id", authMiddleware, roleMiddleware(ADMIN_PIPELINE_ROLES), async (req, res) => {
+    try {
+      const ticketId = String(req.params.id || '').trim();
+      if (!ticketId) {
+        return res.status(400).json({ status: "error", message: "Ticket ID is required." });
+      }
+      const existing = supportTickets.find((t) => t.id === ticketId) ||
+        readPrivateCollection<SupportTicketRecord>('support_tickets').find((t) => t.id === ticketId);
+
+      const removedFromDisk = deletePrivateItem('support_tickets', ticketId);
+      const idx = supportTickets.findIndex((t) => t.id === ticketId);
+      if (idx !== -1) supportTickets.splice(idx, 1);
+      await deleteDoc(doc(db, 'support_tickets', ticketId)).catch(() => {});
+
+      if (existing?.inquiryId) {
+        deletePrivateItem('inquiries', existing.inquiryId);
+        deleteDoc(doc(db, 'inquiries', existing.inquiryId)).catch(() => {});
+      }
+
+      if (!removedFromDisk && idx === -1) {
+        return res.status(404).json({ status: "error", message: "Record not found." });
+      }
+
+      return res.status(200).json({ status: "success", message: "Record deleted." });
+    } catch (err: any) {
+      console.error("[Admin Delete Ticket Error]:", err);
+      return res.status(500).json({ status: "error", message: "Failed to delete record." });
+    }
+  });
+
+  app.post("/api/admin/retry-enrollment", authMiddleware, roleMiddleware(ADMIN_PIPELINE_ROLES), async (req, res) => {
     const startTime = Date.now();
     logEnrollmentEvent("INFO", "Admin manual enrollment retry request initiated.", { body: req.body });
 
@@ -1346,7 +1787,7 @@ async function startServer() {
   });
 
   // POST /api/admin/approve-enrollment - Single Atomic Transaction for Admin Enrollment Approval
-  app.post("/api/admin/approve-enrollment", async (req, res) => {
+  app.post("/api/admin/approve-enrollment", authMiddleware, roleMiddleware(ADMIN_PIPELINE_ROLES), async (req, res) => {
     const startTime = Date.now();
     try {
       const { admissionId } = req.body;
@@ -1423,20 +1864,9 @@ async function startServer() {
         }
       }
 
-      if (!targetAdm && admissionId) {
-        // Fallback for immediate test runs
-        targetAdm = {
-          id: admissionId,
-          enrollmentId: admissionId,
-          studentName: "Online Applicant",
-          className: "Class 11th",
-          mobile: "9998887775",
-          fatherName: "Father Online",
-          email: `${admissionId}@sunshine.net`,
-          preferredBatch: "Class 11th",
-          preferredTiming: "04:00 PM - 06:30 PM",
-          status: "PENDING"
-        };
+      if (!targetAdm) {
+        const diskAdmissions = readPrivateCollection<any>('admissions');
+        targetAdm = diskAdmissions.find((a: any) => a.id === admissionId || a.enrollmentId === admissionId);
       }
       if (!targetAdm) {
         return res.status(404).json({ status: "error", message: "Admission application not found." });
@@ -1794,11 +2224,22 @@ async function startServer() {
         transaction.set(doc(db, 'audit_logs', newAuditLog.id), newAuditLog);
       });
 
-      // Post-write immediate read verification from database
+      // Post-write immediate read verification from database before updating durable private backup
       const readBackStudentAdm = await getDoc(doc(db, 'students', studentId));
       if (!readBackStudentAdm.exists()) {
         throw new Error(`Database read-back verification failed: Student document ${studentId} could not be read back after admission approval.`);
       }
+      upsertPrivateItem('admissions', { ...targetAdm, id: admissionId, status: 'APPROVED', rollNo, updatedAt: new Date().toISOString() }, 2000);
+      upsertPrivateItem('notifications', newNotification, 500);
+
+      const dispatch = await recordNotificationDispatch({
+        eventType: 'ADMISSION_APPROVED',
+        referenceId: admissionId,
+        title: `Admission Approved: ${sName}`,
+        summary: `Enrollment approved for ${sClass}. Roll No: ${rollNo}. Username: ${generatedUsername}.`,
+        recipientEmail: targetAdm.email,
+        recipientName: sName
+      });
 
       logEnrollmentEvent("INFO", `Admission approval transaction completed for ${admissionId} in ${Date.now() - startTime}ms.`);
       return res.status(200).json({
@@ -1811,6 +2252,7 @@ async function startServer() {
         feeRecords: newFeeRecords,
         subscription: newSubscription,
         auditLog: newAuditLog,
+        dispatch,
         username: generatedUsername,
         defaultPass,
         rollNo
@@ -1821,7 +2263,7 @@ async function startServer() {
     }
   });
 
-  app.post("/api/admin/enroll-student", async (req, res) => {
+  app.post("/api/admin/enroll-student", authMiddleware, roleMiddleware(ADMIN_PIPELINE_ROLES), async (req, res) => {
     const startTime = Date.now();
     logEnrollmentEvent("INFO", "Admin manual student enrollment initiated.", { body: req.body });
 

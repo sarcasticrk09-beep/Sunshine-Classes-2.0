@@ -1633,11 +1633,19 @@ export default function App() {
 
         return finalId;
       }
+
+      // Surface real server validation/persistence errors so the applicant never thinks a failed form reached Admin
+      if (!response.ok || res.status === "error") {
+        throw new Error(res.message || res.error || "Could not submit your admission right now. Please try again or use the callback option.");
+      }
     } catch (apiErr) {
+      if (apiErr instanceof Error && !/failed to fetch|network|load failed/i.test(apiErr.message)) {
+        throw apiErr;
+      }
       console.warn("[App] Direct /api/enroll attempt had network issue, activating local resilient fallback:", apiErr);
     }
 
-    // Resilient offline-first fallback: guarantees user enrollment is NEVER lost
+    // Resilient offline-first fallback when genuinely offline
     const fallbackId = `SC2026-${Date.now().toString().slice(-6)}`;
     const fallbackAdm: Admission = {
       ...adm,
@@ -1853,9 +1861,14 @@ export default function App() {
   const handleApproveAdmission = async (admissionId: string) => {
     try {
       console.log(`[App] Approving admission ${admissionId} via atomic backend transaction...`);
+      const token = getCachedIdToken() || '';
       const response = await fetch("/api/admin/approve-enrollment", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { "Authorization": `Bearer ${token}` } : {})
+        },
+        credentials: "include",
         body: JSON.stringify({ admissionId })
       });
       const res = await response.json();
@@ -2665,9 +2678,14 @@ Sunshine Classes`;
 
   const handleAddStudentAdmin = async (std: Omit<Student, 'id' | 'rollNo' | 'attendancePercentage'>) => {
     try {
+      const token = getCachedIdToken() || '';
       const response = await fetch("/api/admin/enroll-student", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { "Authorization": `Bearer ${token}` } : {})
+        },
+        credentials: "include",
         body: JSON.stringify(std)
       });
       const data = await response.json();
@@ -3177,9 +3195,14 @@ Sunshine Classes`;
       ...review,
       id: `REVIEW-${Date.now()}`
     };
-    const updated = [...testimonials, newReview];
-    setTestimonials(updated);
-    syncState('testimonials', updated);
+    setTestimonials(prev => {
+      const updated = [newReview, ...prev.filter(t => t.id !== newReview.id)];
+      safeSetItem('sunshine_testimonials', JSON.stringify(updated));
+      return updated;
+    });
+    SyncService.set('testimonials', newReview.id, newReview).catch(err => {
+      console.warn('[App] Review sync warning:', err);
+    });
   };
 
   const handleAddOrEditTopper = (topper: Topper) => {
@@ -4009,6 +4032,7 @@ Sunshine Classes`;
       theme={theme}
       onToggleTheme={toggleTheme}
       founders={founders}
+      teachers={teachers}
       strengths={instituteStrengths}
       subConfig={subConfig}
       onAddStudyMaterial={handleAddStudyMaterial}

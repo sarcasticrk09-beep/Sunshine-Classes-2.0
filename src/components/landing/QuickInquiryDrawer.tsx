@@ -117,6 +117,7 @@ export const QuickInquiryDrawer: React.FC<QuickInquiryDrawerProps> = ({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          type: 'CALLBACK_INQUIRY',
           studentName: trimmedName,
           mobile: cleanedMobile,
           className,

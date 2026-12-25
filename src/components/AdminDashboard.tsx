@@ -97,6 +97,7 @@ import { AdminWhyChooseUsManager } from './cms/AdminWhyChooseUsManager';
 import SunshineLogo from './SunshineLogo';
 import { getFeeStatusForRecord, parseMonthYear, formatMonthYear, generateFeeRecords, compareMonths, getCurrentAndNextMonths } from '../lib/feeUtils';
 import AdmissionsModule from './admissions/AdmissionsModule';
+import { EnquiriesDesk } from './admissions/EnquiriesDesk';
 import { forceResetDatabase } from '../services/initDbService';
 
 function simpleSecureHash(password: string): string {
@@ -4573,6 +4574,8 @@ export default function AdminDashboard({
 
   // Premium Admissions & Telemetry Health States
   const [studentSubTab, setStudentSubTab] = useState<'directory' | 'admissions-health'>('directory');
+  const [admissionsSubTab, setAdmissionsSubTab] = useState<'applications' | 'enquiries'>('applications');
+  const [pendingEnquiriesCount, setPendingEnquiriesCount] = useState<number>(0);
   const [telemetryData, setTelemetryData] = useState<any>(null);
   const [isTelemetryLoading, setIsTelemetryLoading] = useState(false);
   const [telemetrySearch, setTelemetrySearch] = useState('');
@@ -4586,10 +4589,18 @@ export default function AdminDashboard({
   const fetchTelemetry = async () => {
     setIsTelemetryLoading(true);
     try {
-      const res = await fetch('/api/admin/enrollment-health');
+      const token = getCachedIdToken() || '';
+      const res = await fetch('/api/admin/enrollment-health', {
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        credentials: 'include'
+      });
       const json = await res.json();
-      if (json.status === 'success') {
+      if (res.ok && json.status === 'success') {
         setTelemetryData(json);
+      } else {
+        console.warn("Enrollment telemetry response:", json.message || json.error || res.status);
       }
     } catch (err) {
       console.error("Failed to fetch enrollment telemetry:", err);
@@ -4600,17 +4611,22 @@ export default function AdminDashboard({
 
   const handleRetryEnrollment = async (enrollmentId: string) => {
     try {
+      const token = getCachedIdToken() || '';
       const res = await fetch('/api/admin/retry-enrollment', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        credentials: 'include',
         body: JSON.stringify({ enrollmentId })
       });
       const json = await res.json();
-      if (json.status === 'success') {
+      if (res.ok && json.status === 'success') {
         alert("🎉 Enrollment successfully recovered! Profile, Auth, and Fee Records initialized.");
         fetchTelemetry();
       } else {
-        alert(`⚠️ Failed to recover enrollment: ${json.message}`);
+        alert(`⚠️ Failed to recover enrollment: ${json.message || json.error || 'Unauthorized'}`);
       }
     } catch (err: any) {
       alert(`⚠️ Error during recovery: ${err.message}`);
@@ -6566,9 +6582,49 @@ ${data.log}`
                   return null;
                 })()}
 
-          {/* TAB: ADMISSIONS */}
+          {/* TAB: ADMISSIONS & ENQUIRIES */}
           {activeTab === 'admissions' && (
-            <AdmissionsModule />
+            <div className="space-y-4">
+              <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 gap-1">
+                <button
+                  id="subtab-admissions-applications"
+                  type="button"
+                  onClick={() => setAdmissionsSubTab('applications')}
+                  className={`rounded-lg px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                    admissionsSubTab === 'applications'
+                      ? 'bg-slate-900 text-white'
+                      : 'text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  Admission Applications
+                </button>
+                <button
+                  id="subtab-admissions-enquiries"
+                  type="button"
+                  onClick={() => setAdmissionsSubTab('enquiries')}
+                  className={`rounded-lg px-4 py-2 text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                    admissionsSubTab === 'enquiries'
+                      ? 'bg-slate-900 text-white'
+                      : 'text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <span>Enquiries & Callbacks</span>
+                  {pendingEnquiriesCount > 0 && (
+                    <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                      admissionsSubTab === 'enquiries' ? 'bg-amber-400 text-slate-950' : 'bg-amber-100 text-amber-800'
+                    }`}>
+                      {pendingEnquiriesCount}
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              {admissionsSubTab === 'applications' ? (
+                <AdmissionsModule />
+              ) : (
+                <EnquiriesDesk onPendingCountChange={setPendingEnquiriesCount} />
+              )}
+            </div>
           )}
 
           {/* TAB: UNIFIED CONTENT MANAGEMENT HUB (CONTENT STUDIO) */}
@@ -7398,7 +7454,6 @@ ${data.log}`
                               onClick={() => {
                                 if (onApproveAdmission) {
                                   onApproveAdmission(adm.id);
-                                  alert(`Success! ${adm.studentName} has been enrolled in ${adm.className}. Roll No generated.`);
                                 } else {
                                   alert("Approval callback not configured.");
                                 }

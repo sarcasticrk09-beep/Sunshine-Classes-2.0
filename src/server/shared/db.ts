@@ -265,10 +265,17 @@ export async function setDoc(docRef: any, data: any, options?: { merge?: boolean
   const merged = (options && options.merge) ? { ...current, ...data, id } : { ...data, id };
   memoryStore[col][id] = merged;
 
+  if (!isServerSupabaseConfigured) {
+    return;
+  }
+
   try {
-    await serverSupabase.from(col).upsert(merged);
-  } catch (e) {
-    // Memory store serves as fallback
+    const { error } = await serverSupabase.from(col).upsert(merged);
+    if (error) {
+      console.warn(`[db.setDoc] Cloud write failed for ${col}/${id}:`, error.message);
+    }
+  } catch (e: any) {
+    console.warn(`[db.setDoc] Cloud write exception for ${col}/${id}:`, e?.message || e);
   }
 }
 
@@ -281,10 +288,17 @@ export async function deleteDoc(docRef: any): Promise<void> {
     delete memoryStore[col][id];
   }
 
+  if (!isServerSupabaseConfigured) {
+    return;
+  }
+
   try {
-    await serverSupabase.from(col).delete().eq('id', id);
-  } catch (e) {
-    // Ignore error
+    const { error } = await serverSupabase.from(col).delete().eq('id', id);
+    if (error) {
+      console.warn(`[db.deleteDoc] Cloud delete failed for ${col}/${id}:`, error.message);
+    }
+  } catch (e: any) {
+    console.warn(`[db.deleteDoc] Cloud delete exception for ${col}/${id}:`, e?.message || e);
   }
 }
 

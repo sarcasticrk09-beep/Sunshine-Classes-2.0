@@ -1,0 +1,21 @@
+{
+  "initialized": true,
+  "items": [
+    {
+      "id": "t1",
+      "userId": "u-teacher-1",
+      "name": "Priyanshu Gupta (Teacher)",
+      "email": "priyanshu.teacher@sunshineclasses.net",
+      "phone": "9999900004",
+      "qualification": "M.Sc. Mathematics, B.Ed",
+      "specialty": [
+        "Mathematics",
+        "Physics"
+      ],
+      "batches": [
+        "Class 10 - Morning Excellence",
+        "Class 9 - Foundations"
+      ]
+    }
+  ]
+}

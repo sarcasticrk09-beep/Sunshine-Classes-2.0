@@ -37,7 +37,7 @@ import {
   Menu
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Course, BlogPost, Testimonial, Topper, StudyMaterial, GalleryItem, Admission, Student, FounderMember, InstituteStrength, SubscriptionConfig } from '../types';
+import { Course, BlogPost, Testimonial, Topper, StudyMaterial, GalleryItem, Admission, Student, FounderMember, InstituteStrength, SubscriptionConfig, Teacher } from '../types';
 import { LeadershipSection } from './landing/LeadershipSection';
 import SunshineLogo from './SunshineLogo';
 import { CloudinaryUpload } from './CloudinaryUpload';
@@ -110,6 +110,7 @@ interface LandingPageProps {
   admissions?: Admission[];
   students?: Student[];
   founders?: FounderMember[];
+  teachers?: Teacher[];
   strengths?: InstituteStrength[];
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
@@ -130,6 +131,7 @@ export default function LandingPage({
   admissions = [],
   students = [],
   founders = [],
+  teachers,
   strengths = [],
   theme,
   onToggleTheme,
@@ -328,9 +330,10 @@ export default function LandingPage({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          studentName: supportName,
-          email: supportEmail,
-          mobile: supportMobile,
+          type: "ENROLLMENT_SUPPORT",
+          studentName: supportName.trim(),
+          email: supportEmail.trim(),
+          mobile: supportMobile.replace(/\D/g, ''),
           className: supportClass,
           errorMessage: supportErrorMsg || "Manual user failure report",
           notes: supportNotes
@@ -369,6 +372,7 @@ export default function LandingPage({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          type: 'CONTACT_INQUIRY',
           studentName: contactName.trim(),
           mobile: cleanedMobile,
           className: contactClass,
@@ -569,6 +573,7 @@ export default function LandingPage({
         {activeSection === 'faculty' && (
           <React.Suspense fallback={<div className="py-20 text-center text-sm font-medium text-slate-500 dark:text-slate-400">Loading faculty directory...</div>}>
             <FacultyPage
+              teachers={teachers}
               founders={founders}
               onNavigateSection={(sec) => setActiveSection(sec as any)}
               onSelectClassForAdmission={(cls) => {
@@ -608,25 +613,24 @@ export default function LandingPage({
               </div>
 
               {/* Dynamic Quick Stat Box */}
-              <div className="lg:col-span-6 rounded-3xl bg-slate-900 text-white p-6 sm:p-8 shadow-xl relative overflow-hidden">
-                <div className="absolute top-0 right-0 h-24 w-24 bg-brand-orange/10 rounded-full blur-2xl"></div>
-                <h4 className="font-display font-bold text-sm uppercase text-amber-300 tracking-wider mb-4">Our Direct Impact Parameters</h4>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="p-3 bg-white/5 rounded-xl border border-white/10">
-                    <span className="block text-xl font-extrabold text-amber-300">10+ Years</span>
-                    <span className="text-[10px] text-slate-400 block uppercase font-bold">Academic Heritage</span>
+              <div className="lg:col-span-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-7">
+                <h4 className="font-display font-bold text-xs text-amber-700 dark:text-amber-400 mb-4">Our Direct Impact Parameters</h4>
+                <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                  <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200/70 dark:border-slate-700/60">
+                    <span className="block text-lg sm:text-xl font-bold text-slate-900 dark:text-white tabular-nums">10+ Years</span>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 block font-medium mt-0.5">Academic Heritage</span>
                   </div>
-                  <div className="p-3 bg-white/5 rounded-xl border border-white/10">
-                    <span className="block text-xl font-extrabold text-amber-300">98% Passed</span>
-                    <span className="text-[10px] text-slate-400 block uppercase font-bold">First Division Boards</span>
+                  <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200/70 dark:border-slate-700/60">
+                    <span className="block text-lg sm:text-xl font-bold text-slate-900 dark:text-white tabular-nums">98% Passed</span>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 block font-medium mt-0.5">First Division Boards</span>
                   </div>
-                  <div className="p-3 bg-white/5 rounded-xl border border-white/10">
-                    <span className="block text-xl font-extrabold text-amber-300">25:1 Max</span>
-                    <span className="text-[10px] text-slate-400 block uppercase font-bold">Student-Teacher Ratio</span>
+                  <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200/70 dark:border-slate-700/60">
+                    <span className="block text-lg sm:text-xl font-bold text-slate-900 dark:text-white tabular-nums">25:1 Max</span>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 block font-medium mt-0.5">Student-Teacher Ratio</span>
                   </div>
-                  <div className="p-3 bg-white/5 rounded-xl border border-white/10">
-                    <span className="block text-xl font-extrabold text-amber-300">100% NCERT</span>
-                    <span className="text-[10px] text-slate-400 block uppercase font-bold">Pedagogic Fidelity</span>
+                  <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200/70 dark:border-slate-700/60">
+                    <span className="block text-lg sm:text-xl font-bold text-slate-900 dark:text-white tabular-nums">100% NCERT</span>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 block font-medium mt-0.5">Pedagogic Fidelity</span>
                   </div>
                 </div>
               </div>

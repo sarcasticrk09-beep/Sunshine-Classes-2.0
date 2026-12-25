@@ -12,7 +12,6 @@ import {
   CheckCircle2, 
   Clock, 
   ShieldCheck, 
-  Sparkles, 
   ArrowRight, 
   Phone, 
   HelpCircle, 
@@ -195,36 +194,33 @@ export const AdmissionsPage: React.FC<AdmissionsPageProps> = ({
       <SEOHead title={seo.title} description={seo.desc} />
       
       {/* 1. ADMISSIONS HERO HEADER */}
-      <section className="bg-gradient-to-b from-indigo-950 via-slate-900 to-slate-900 text-white pt-24 pb-16 border-b border-indigo-900/50">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-8 text-center">
-          
-          <div className="inline-flex items-center gap-2 text-xs font-black uppercase tracking-widest text-amber-400 bg-amber-500/20 border border-amber-400/30 px-3.5 py-1 rounded-full">
-            <Sparkles size={14} />
-            <span>Academic Session 2026-27 Admissions Open</span>
+      <section className="bg-white dark:bg-slate-950 pt-6 sm:pt-10 pb-6 sm:pb-10 border-b border-slate-200 dark:border-slate-800">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-5">
+          <div className="space-y-2 max-w-2xl">
+            <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">
+              Academic Session 2026–27 Admissions Open
+            </p>
+            <h1 className="font-display text-2xl sm:text-4xl font-bold text-slate-900 dark:text-white leading-tight [text-wrap:balance]">
+              Secure Your Child&apos;s Seat at Sunshine Classes
+            </h1>
+            <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+              Apply online for Classes 1 to 10 tuition batches in Pihani, Hardoi. Direct admission with zero hidden registration charges.
+            </p>
           </div>
 
-          <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl font-black text-white max-w-3xl mx-auto leading-tight">
-            Secure Your Child’s Seat at Sunshine Classes
-          </h1>
-
-          <p className="text-xs sm:text-sm text-slate-300 max-w-2xl mx-auto leading-relaxed">
-            Apply online for Class 6 to Class 10 tuition batches in Pihani, Hardoi. Direct admission with zero hidden registration charges.
-          </p>
-
           {/* Admission Process Steps Bar */}
-          <div className="grid sm:grid-cols-3 gap-4 max-w-4xl mx-auto pt-4 text-left">
+          <div className="grid sm:grid-cols-3 gap-3 pt-1">
             {admissionSteps.map((step, idx) => (
-              <div key={idx} className="p-4 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-xs space-y-1">
-                <div className="flex items-center justify-between text-amber-400 font-black text-xs">
-                  <span>STEP {step.num}</span>
-                  <CheckCircle2 size={14} className="text-emerald-400" />
+              <div key={idx} className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-1">
+                <div className="flex items-center justify-between text-xs font-semibold">
+                  <span className="text-amber-700 dark:text-amber-400 tabular-nums">Step {step.num}</span>
+                  <CheckCircle2 size={14} className="text-emerald-600 dark:text-emerald-400" />
                 </div>
-                <h2 className="font-display font-bold text-xs text-white">{step.title}</h2>
-                <p className="text-[11px] text-slate-400">{step.desc}</p>
+                <h2 className="font-display font-bold text-xs sm:text-sm text-slate-900 dark:text-white">{step.title}</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">{step.desc}</p>
               </div>
             ))}
           </div>
-
         </div>
       </section>
 
@@ -624,23 +620,23 @@ export const AdmissionsPage: React.FC<AdmissionsPageProps> = ({
           </div>
 
           {/* Campus Helpline & Address Card */}
-          <div className="p-6 rounded-3xl border border-indigo-200 dark:border-indigo-900/50 bg-indigo-950 text-white space-y-4 shadow-lg">
-            <span className="text-[10px] font-bold uppercase text-amber-400 tracking-wider">Campus Admissions Desk</span>
+          <div className="p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+            <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">Campus Admissions Desk</p>
             
-            <h3 className="font-display font-bold text-base text-white">Need Personal Guidance?</h3>
+            <h3 className="font-display font-bold text-base text-slate-900 dark:text-white">Need Personal Guidance?</h3>
             
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Visit our counseling center directly or speak with Er. R. K. Verma for course recommendations.
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              Visit our counseling center directly or speak with our admission desk for course recommendations.
             </p>
 
-            <div className="pt-2 space-y-2 text-xs border-t border-indigo-900">
-              <p className="flex items-center gap-2 text-slate-200">
-                <Building2 size={14} className="text-amber-400 shrink-0" />
+            <div className="pt-3 space-y-2 text-xs border-t border-slate-100 dark:border-slate-800">
+              <p className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+                <Building2 size={14} className="text-amber-600 dark:text-amber-400 shrink-0" />
                 <span>Subhash Park Road, Pihani, Hardoi</span>
               </p>
-              <p className="flex items-center gap-2 text-slate-200">
-                <Phone size={14} className="text-amber-400 shrink-0" />
-                <a href="tel:8707738284" className="font-bold text-amber-300 hover:underline">8707738284</a>
+              <p className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+                <Phone size={14} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                <a href="tel:8707738284" className="font-bold text-amber-700 dark:text-amber-400 hover:underline tabular-nums">8707738284</a>
               </p>
             </div>
           </div>

@@ -308,23 +308,21 @@ export const FeesPage: React.FC<FeesPageProps> = ({
                 <div className="space-y-6">
                   
                   {/* Student Profile Card */}
-                  <div className="bg-gradient-to-br from-indigo-900 to-indigo-950 rounded-3xl p-6 text-white shadow-xl relative overflow-hidden">
-                    <div className="absolute top-1/4 right-0 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"></div>
-                    
-                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 relative z-10">
+                  <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800">
+                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                       <div>
-                        <span className="bg-indigo-800 text-indigo-200 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+                        <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">
                           Active Student Profile
-                        </span>
-                        <h2 className="text-2xl font-extrabold mt-1.5 tracking-tight">{matchedStudent.name}</h2>
-                        <p className="text-indigo-200 text-xs font-bold mt-1 uppercase tracking-widest flex items-center gap-1">
-                          Class: {matchedStudent.class || 'Class 10'} • Roll No: {matchedStudent.rollNo || 'N/A'}
+                        </p>
+                        <h2 className="text-xl sm:text-2xl font-bold mt-1 tracking-tight text-slate-900 dark:text-white">{matchedStudent.name}</h2>
+                        <p className="text-slate-600 dark:text-slate-400 text-xs font-medium mt-1 tabular-nums">
+                          {matchedStudent.class || 'Class 10'} · Roll No: {matchedStudent.rollNo || 'N/A'}
                         </p>
                       </div>
                       <div className="text-left sm:text-right">
-                        <span className="text-[10px] text-indigo-300 font-bold block uppercase tracking-wider">Guardian Details</span>
-                        <span className="text-sm font-extrabold block mt-0.5">{matchedStudent.fatherName || 'Mr. Sharma'}</span>
-                        <span className="text-xs text-indigo-200 block mt-0.5">{matchedStudent.parentMobile || matchedStudent.mobile || 'No contact'}</span>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium block">Guardian Details</span>
+                        <span className="text-sm font-bold text-slate-900 dark:text-white block mt-0.5">{matchedStudent.fatherName || 'Mr. Sharma'}</span>
+                        <span className="text-xs text-slate-600 dark:text-slate-400 block mt-0.5 tabular-nums">{matchedStudent.parentMobile || matchedStudent.mobile || 'No contact'}</span>
                       </div>
                     </div>
                   </div>

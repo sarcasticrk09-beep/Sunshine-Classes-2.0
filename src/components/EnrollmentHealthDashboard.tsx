@@ -19,6 +19,7 @@ import {
   Info
 } from 'lucide-react';
 import { Student, User as UserType, Admission } from '../types';
+import { getCachedIdToken } from '../lib/supabase';
 
 interface EnrollmentHealthDashboardProps {
   telemetryData: {
@@ -83,9 +84,15 @@ export const EnrollmentHealthDashboard: React.FC<EnrollmentHealthDashboardProps>
   const fetchSupportTickets = async () => {
     setIsTicketsLoading(true);
     try {
-      const res = await fetch('/api/admin/support-tickets');
+      const token = getCachedIdToken() || '';
+      const res = await fetch('/api/admin/support-tickets', {
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        credentials: 'include'
+      });
       const data = await res.json();
-      if (data.status === 'success') {
+      if (res.ok && data.status === 'success') {
         setSupportTickets(data.data || data.tickets || []);
       }
     } catch (err) {
@@ -97,16 +104,21 @@ export const EnrollmentHealthDashboard: React.FC<EnrollmentHealthDashboardProps>
 
   const handleUpdateTicketStatus = async (ticketId: string, status: 'RESOLVED' | 'IGNORED') => {
     try {
+      const token = getCachedIdToken() || '';
       const res = await fetch('/api/admin/update-support-ticket', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        credentials: 'include',
         body: JSON.stringify({ ticketId, status })
       });
       const data = await res.json();
-      if (data.status === 'success') {
+      if (res.ok && data.status === 'success') {
         fetchSupportTickets();
       } else {
-        alert(data.message || 'Failed to update support ticket.');
+        alert(data.message || data.error || 'Failed to update support ticket.');
       }
     } catch (err) {
       console.error('Error updating support ticket status:', err);
@@ -316,9 +328,14 @@ export const EnrollmentHealthDashboard: React.FC<EnrollmentHealthDashboardProps>
       const adm = failedAdmissions[i];
       setBatchRetryStatus(`Retrying request ${i + 1}/${failedAdmissions.length}: ${adm.studentName}...`);
       try {
+        const token = getCachedIdToken() || '';
         const res = await fetch('/api/admin/retry-enrollment', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {})
+          },
+          credentials: 'include',
           body: JSON.stringify({ enrollmentId: adm.id })
         });
         const json = await res.json();
@@ -907,27 +924,50 @@ export const EnrollmentHealthDashboard: React.FC<EnrollmentHealthDashboardProps>
                   </div>
 
                   {/* Error and details */}
-                  <div className="space-y-1 bg-red-50/50 border border-red-100 rounded-lg p-3 text-xs">
-                    <span className="text-[9px] text-red-600 uppercase tracking-wider font-extrabold block">Reported Error / Issue faced:</span>
-                    <p className="text-red-700 font-mono text-[11px] leading-relaxed break-words font-semibold">{ticket.errorMessage}</p>
-                    {ticket.notes && (
-                      <div className="pt-2 border-t border-red-100 mt-2">
-                        <span className="text-[9px] text-slate-500 uppercase tracking-wider font-bold block">User Remarks:</span>
-                        <p className="text-slate-600 italic text-[11px] mt-0.5">{ticket.notes}</p>
+                  {(() => {
+                    const isInquiry =
+                      ticket.errorMessage === 'CALLBACK_INQUIRY' ||
+                      ticket.errorMessage === 'CONTACT_INQUIRY';
+                    return (
+                      <div className={`space-y-1 rounded-lg p-3 text-xs border ${
+                        isInquiry
+                          ? 'bg-sky-50/60 border-sky-100'
+                          : 'bg-red-50/50 border-red-100'
+                      }`}>
+                        <span className={`text-[9px] uppercase tracking-wider font-extrabold block ${
+                          isInquiry ? 'text-sky-700' : 'text-red-600'
+                        }`}>
+                          {ticket.errorMessage === 'CALLBACK_INQUIRY'
+                            ? 'Callback Request'
+                            : ticket.errorMessage === 'CONTACT_INQUIRY'
+                            ? 'Website Contact Inquiry'
+                            : 'Reported Error / Issue faced:'}
+                        </span>
+                        {!isInquiry && (
+                          <p className="text-red-700 font-mono text-[11px] leading-relaxed break-words font-semibold">
+                            {ticket.errorMessage}
+                          </p>
+                        )}
+                        {ticket.notes && (
+                          <div className={!isInquiry ? 'pt-2 border-t border-red-100 mt-2' : ''}>
+                            <span className="text-[9px] text-slate-500 uppercase tracking-wider font-bold block">Message / Remarks:</span>
+                            <p className="text-slate-700 text-[11px] mt-0.5">{ticket.notes}</p>
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
+                    );
+                  })()}
 
                   {/* Smart Actions Panel */}
                   <div className="flex justify-between items-center pt-2 gap-2 flex-wrap border-t border-slate-100/80">
-                    <div className="flex gap-1">
+                    <div className="flex gap-1.5">
                       {ticket.status === 'PENDING' && (
                         <>
                           <button
                             id={`btn-ticket-resolve-${ticket.id}`}
                             type="button"
                             onClick={() => handleUpdateTicketStatus(ticket.id, 'RESOLVED')}
-                            className="text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-3 py-1 rounded-lg transition-all cursor-pointer shadow-xs flex items-center gap-1 bg-transparent border-0"
+                            className="text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-3 py-1 rounded-lg transition-all cursor-pointer shadow-xs flex items-center gap-1"
                           >
                             ✓ Mark Resolved
                           </button>
@@ -935,7 +975,7 @@ export const EnrollmentHealthDashboard: React.FC<EnrollmentHealthDashboardProps>
                             id={`btn-ticket-ignore-${ticket.id}`}
                             type="button"
                             onClick={() => handleUpdateTicketStatus(ticket.id, 'IGNORED')}
-                            className="text-[10px] bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 px-3 py-1 rounded-lg transition-all cursor-pointer bg-transparent"
+                            className="text-[10px] bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 px-3 py-1 rounded-lg transition-all cursor-pointer"
                           >
                             Ignore
                           </button>

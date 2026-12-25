@@ -4,7 +4,6 @@ import {
   GraduationCap, 
   Award, 
   BookOpen, 
-  Sparkles, 
   CheckCircle, 
   ChevronRight, 
   Mail, 
@@ -81,8 +80,10 @@ export const FacultyPage: React.FC<FacultyPageProps> = ({
             </p>
           </div>
 
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {teachers.map((t) => (
+          <div className={teachers.length === 1 ? 'grid gap-6 max-w-xl' : 'grid gap-6 sm:grid-cols-2 lg:grid-cols-3'}>
+            {teachers.map((t) => {
+              const displayName = t.name.replace(/\s*\(Teacher\)\s*$/i, '').trim() || t.name;
+              return (
               <div 
                 key={t.id}
                 id={`faculty-teacher-card-${t.id}`}
@@ -91,11 +92,11 @@ export const FacultyPage: React.FC<FacultyPageProps> = ({
                 <div className="space-y-3">
                   <div className="flex items-start gap-3">
                     <div className="h-12 w-12 rounded-xl bg-indigo-900 text-white flex items-center justify-center font-display font-black text-lg shadow-sm shrink-0">
-                      {t.name.charAt(0)}
+                      {displayName.charAt(0)}
                     </div>
                     <div>
                       <h3 className="font-display font-black text-base text-slate-900 dark:text-white">
-                        {t.name}
+                        {displayName}
                       </h3>
                       <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 mt-0.5">
                         {t.qualification || 'Senior Faculty'}
@@ -153,51 +154,52 @@ export const FacultyPage: React.FC<FacultyPageProps> = ({
                   </button>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 
         {/* Section 3: Faculty Principles & Standards */}
-        <div className="rounded-3xl bg-slate-900 text-white p-6 sm:p-10 shadow-xl space-y-6 relative overflow-hidden">
-          <div className="max-w-2xl space-y-2">
-            <span className="text-xs font-black uppercase text-amber-400 tracking-widest block">
+        <div className="border-t border-slate-200 dark:border-slate-800 pt-8 sm:pt-10 space-y-5">
+          <div className="max-w-2xl space-y-1.5">
+            <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">
               Teaching Methodology
-            </span>
-            <h3 className="font-display text-2xl sm:text-3xl font-black">
+            </p>
+            <h3 className="font-display text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
               Our 4 Pillars of Pedagogical Success
             </h3>
-            <p className="text-xs sm:text-sm text-slate-300">
-              How our faculty consistently produces top board scorers in Pihani.
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+              How we consistently help students build strong concepts and score well in board exams.
             </p>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 pt-2">
-            <div className="p-4 bg-white/5 rounded-2xl border border-white/10 space-y-2">
-              <BookOpen className="text-amber-400" size={24} />
-              <h4 className="font-bold text-sm text-white">NCERT Step-Marking</h4>
-              <p className="text-[11px] text-slate-300 leading-snug">
-                Teachers train students strictly according to CBSE step-wise marking schemes.
+          <div className="grid gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-1.5">
+              <BookOpen className="text-amber-600 dark:text-amber-400" size={20} />
+              <h4 className="font-bold text-sm text-slate-900 dark:text-white">NCERT Step-Marking</h4>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-snug">
+                Students are trained strictly according to CBSE step-wise marking schemes.
               </p>
             </div>
-            <div className="p-4 bg-white/5 rounded-2xl border border-white/10 space-y-2">
-              <Sparkles className="text-amber-400" size={24} />
-              <h4 className="font-bold text-sm text-white">Daily Doubt Clinics</h4>
-              <p className="text-[11px] text-slate-300 leading-snug">
-                Faculty remains available after every batch for 1-on-1 question resolution.
+            <div className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-1.5">
+              <CheckCircle className="text-amber-600 dark:text-amber-400" size={20} />
+              <h4 className="font-bold text-sm text-slate-900 dark:text-white">Daily Doubt Clinics</h4>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-snug">
+                Post-class 1-on-1 question resolution after every regular batch.
               </p>
             </div>
-            <div className="p-4 bg-white/5 rounded-2xl border border-white/10 space-y-2">
-              <ShieldCheck className="text-amber-400" size={24} />
-              <h4 className="font-bold text-sm text-white">Weekly Answer Audits</h4>
-              <p className="text-[11px] text-slate-300 leading-snug">
-                Tests are hand-checked with custom feedback written on every answer sheet.
+            <div className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-1.5">
+              <ShieldCheck className="text-amber-600 dark:text-amber-400" size={20} />
+              <h4 className="font-bold text-sm text-slate-900 dark:text-white">Weekly Answer Audits</h4>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-snug">
+                Tests are hand-checked with written feedback on every answer sheet.
               </p>
             </div>
-            <div className="p-4 bg-white/5 rounded-2xl border border-white/10 space-y-2">
-              <Users className="text-amber-400" size={24} />
-              <h4 className="font-bold text-sm text-white">Parent Progress Dialogue</h4>
-              <p className="text-[11px] text-slate-300 leading-snug">
-                Monthly parent meetings ensure complete alignment between home and classroom.
+            <div className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-1.5">
+              <Users className="text-amber-600 dark:text-amber-400" size={20} />
+              <h4 className="font-bold text-sm text-slate-900 dark:text-white">Parent Progress Dialogue</h4>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-snug">
+                Monthly parent meetings ensure steady alignment between home and classroom.
               </p>
             </div>
           </div>

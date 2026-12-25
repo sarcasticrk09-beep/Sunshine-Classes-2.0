@@ -101,32 +101,6 @@
       "forcePasswordChange": true
     },
     {
-      "id": "u-teacher-2",
-      "username": "amit.sharma",
-      "name": "Amit Sharma",
-      "email": "amit.teacher@sunshineclasses.net",
-      "role": "TEACHER",
-      "phone": "9999900012",
-      "passwordHash": "Teacher@123",
-      "status": "ACTIVE",
-      "active": true,
-      "mustChangePassword": true,
-      "forcePasswordChange": true
-    },
-    {
-      "id": "u-teacher-3",
-      "username": "neha.singh",
-      "name": "Neha Singh",
-      "email": "neha.teacher@sunshineclasses.net",
-      "role": "TEACHER",
-      "phone": "9999900013",
-      "passwordHash": "Teacher@123",
-      "status": "ACTIVE",
-      "active": true,
-      "mustChangePassword": true,
-      "forcePasswordChange": true
-    },
-    {
       "id": "u-student-1",
       "username": "student",
       "name": "Rahul Verma",

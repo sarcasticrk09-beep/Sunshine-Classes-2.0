@@ -13,7 +13,6 @@ import {
   Package, 
   ExternalLink, 
   CheckCircle2, 
-  Sparkles, 
   ShieldCheck, 
   ChevronRight, 
   Share2,
@@ -187,31 +186,34 @@ export const PublicProductDetailsPage: React.FC<PublicProductDetailsPageProps> =
           {/* Stage 2: Product Information & Purchase Links */}
           <div className="lg:col-span-7 space-y-6">
             
-            {/* Category & Metadata Badges */}
-            <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
-              <span className="px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800 flex items-center gap-1">
+            {/* Category & Metadata Line */}
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-slate-600 dark:text-slate-400">
+              <span className="inline-flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-400">
                 {isBook ? <BookOpen size={13} /> : <Package size={13} />}
                 <span>{product.categoryName}</span>
               </span>
 
               {product.class && (
-                <span className="px-3 py-1 rounded-full bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 border border-blue-300 dark:border-blue-800">
-                  {product.class}
-                </span>
+                <>
+                  <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+                  <span>{product.class}</span>
+                </>
               )}
 
               {product.subject && (
-                <span className="px-3 py-1 rounded-full bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 border border-purple-300 dark:border-purple-800">
-                  {product.subject}
-                </span>
+                <>
+                  <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+                  <span>{product.subject}</span>
+                </>
               )}
 
               {product.stockStatus === 'IN_STOCK' && (
-                <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold">
-                  In Stock
-                </span>
+                <>
+                  <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+                  <span className="font-semibold text-emerald-700 dark:text-emerald-400">In Stock</span>
+                </>
               )}
-            </div>
+            </p>
 
             {/* Title */}
             <h1 className="text-2xl sm:text-3xl font-black font-display text-slate-900 dark:text-white leading-tight">
