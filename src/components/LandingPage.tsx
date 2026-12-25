@@ -179,16 +179,34 @@ export default function LandingPage({
       // Proceed even if sessionStorage is unavailable
     }
 
-    const timer = window.setTimeout(() => {
+    let minDelayElapsed = false;
+    let opened = false;
+
+    const tryOpen = () => {
+      if (opened || !minDelayElapsed) return;
+      const doc = document.documentElement;
+      const scrollable = Math.max(1, doc.scrollHeight - window.innerHeight);
+      const progress = window.scrollY / scrollable;
+      if (progress < 0.4) return;
+      opened = true;
       try {
         sessionStorage.setItem(CRASH_COURSE_POPUP_SESSION_KEY, 'true');
       } catch {
         // Ignore storage availability errors
       }
       setIsCrashCoursePopupOpen(true);
-    }, 1500);
+    };
 
-    return () => window.clearTimeout(timer);
+    const timer = window.setTimeout(() => {
+      minDelayElapsed = true;
+      tryOpen();
+    }, 15000);
+
+    window.addEventListener('scroll', tryOpen, { passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('scroll', tryOpen);
+    };
   }, [activeSection]);
 
   useEffect(() => {

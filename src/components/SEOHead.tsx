@@ -1,6 +1,10 @@
 import React, { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { UNIVERSAL_COURSES, getCourseBySlug } from '../data/coursesData';
+import {
+  CANONICAL_SITE_URL,
+  DEFAULT_OG_IMAGE_PATH,
+  resolveSeoMeta
+} from '../shared/seoRoutes';
 
 // Type definitions for Analytics events
 interface TrackEventParams {
@@ -21,8 +25,6 @@ declare global {
 
 // Global utility for event tracking
 export const trackEvent = ({ event, category, action, label, value }: TrackEventParams) => {
-  console.log(`[Analytics Event]`, { event, category, action, label, value });
-  
   // Track to Google Analytics 4
   if (window.gtag) {
     window.gtag('event', event, {
@@ -79,195 +81,96 @@ export interface SEOHeadProps {
   title?: string;
   description?: string;
   keywords?: string;
+  noindex?: boolean;
+  canonicalPath?: string;
 }
 
-export function SEOHead({ title, description, keywords }: SEOHeadProps = {}) {
+export function SEOHead({ title, description, keywords, noindex, canonicalPath }: SEOHeadProps = {}) {
   const location = useLocation();
+  const baseConfig = resolveSeoMeta(location.pathname);
 
-  // Route-specific SEO profiles
-  const getSEOConfig = (pathname: string) => {
-    if (pathname.startsWith('/courses/class-')) {
-      const slug = pathname.replace('/courses/', '');
-      const course = getCourseBySlug(slug);
-      if (course) {
-        return {
-          title: `${course.metaTitle}`,
-          description: `${course.metaDescription}`,
-          keywords: `${course.className} Coaching Hardoi, ${course.className} Tuition Hardoi District, ${course.className} Coaching Pihani, ${course.className} Tuition, ${course.badge} Hardoi, Best Coaching in Hardoi, Sunshine Classes`
-        };
-      }
-    }
+  const effectiveTitle = title || baseConfig.title;
+  const effectiveDescription = description || baseConfig.description;
+  const effectiveKeywords = keywords || baseConfig.keywords;
+  const effectiveNoindex = noindex ?? Boolean(baseConfig.noindex);
+  const effectiveCanonicalPath = canonicalPath || baseConfig.canonicalPath || '/';
 
-    switch (pathname) {
-      case '/about':
-        return {
-          title: "About Sunshine Classes | Premium Tuition & Coaching in Hardoi District & Pihani",
-          description: "Learn more about Sunshine Classes, Hardoi district & Pihani's leading coaching institute. Dedicated to excellence in education for Classes 1 to 10 with highly qualified teachers, regular weekly test series, and board exam preparation support.",
-          keywords: "About Sunshine Classes, Coaching Institute Hardoi, Best Coaching Hardoi District, Tuition Pihani, Best Teachers Hardoi, Academic Excellence Pihani, Hardoi Coaching Institute"
-        };
-      case '/faculty':
-        return {
-          title: "Expert Teaching Faculty & Mentors | Sunshine Classes Hardoi District & Pihani",
-          description: "Meet the experienced educators and mentor team at Sunshine Classes. Specialized subject teachers for Mathematics, Science, English, and Social Studies serving students from Pihani, Shahabad, and across Hardoi district.",
-          keywords: "Faculty Sunshine Classes, Teachers Hardoi, Best Math Teacher Hardoi, Science Teacher Hardoi District, Coaching Mentors Pihani"
-        };
-      case '/courses':
-        return {
-          title: "Tuition Directory & Coaching Programs in Hardoi District & Pihani | Sunshine Classes",
-          description: "Explore active classroom tuition programs for Class 1 to Class 10 at Sunshine Classes. Transparent monthly fees (Class 1-4: ₹500/mo, Class 5-8: ₹700/mo, Class 9: ₹1,000/mo, Class 10: ₹1,200/mo), NCERT mapping, weekly tests, and expert faculty in Hardoi district.",
-          keywords: "Classes 1-10 Coaching Hardoi, Math Coaching Hardoi, Science Coaching Hardoi District, Tuition Directory Hardoi, Board Preparation Hardoi, CBSE UP Board Hardoi, Coaching Pihani"
-        };
-      case '/enroll':
-      case '/admissions':
-        return {
-          title: "Admission Open 2026-2027 | Enroll Now at Sunshine Classes Hardoi District & Pihani",
-          description: "Admissions open for classes 1-10 at Sunshine Classes. Serving students across Hardoi district and Pihani. Submit your digital credentials, upload school marks, and reserve your seat instantly for the new academic session.",
-          keywords: "Enroll in Sunshine Classes, Admission Hardoi Coaching, Online Admission Tuition Hardoi, Best Classes Near Me Hardoi, Register Tuition Pihani"
-        };
-      case '/results':
-        return {
-          title: "Academic Topper Results & Testimonials | Sunshine Classes Hardoi District",
-          description: "See the outstanding results and success stories of Sunshine Classes students. High school board exam toppers, course certificates, scorecards, and testimonials from proud parents and students across Hardoi district and Pihani.",
-          keywords: "Sunshine Classes Results, Board Exam Toppers Hardoi, Parent Testimonials Tuition Hardoi, Coaching Success Hardoi District, Student Scorecards"
-        };
-      case '/resources':
-      case '/study-material':
-        return {
-          title: "Free E-Learning Resources, Syllabus & Homework Portals | Sunshine Classes Hardoi",
-          description: "Access high-quality study materials, chapter-wise notes, and class assignments curated by expert teachers. Log in to the Sunshine student portal for digital homework submissions and test schedules across Hardoi district.",
-          keywords: "Coaching Study Materials Hardoi, Free Syllabus Hardoi, Tuitions Notes PDF, Homework Portal Sunshine, Student Learning Resources Hardoi District"
-        };
-      case '/store':
-      case '/books':
-        return {
-          title: "Sunshine Store & Book Depot | Textbooks & Stationery in Hardoi District & Pihani",
-          description: "Browse and order NCERT textbooks, practice test workbooks, sample papers, science lab manuals, and school stationery directly from Sunshine Classes campus book depot in Pihani, Hardoi.",
-          keywords: "Sunshine Store, NCERT Books Hardoi, Coaching Books Hardoi District, School Stationery Pihani, CBSE Books Depot Hardoi"
-        };
-      case '/gallery':
-        return {
-          title: "Coaching Infrastructure & Classroom Gallery | Sunshine Classes Hardoi District",
-          description: "Browse images of our premium teaching infrastructure, interactive smart boards, clean student study halls, award ceremonies, and extracurricular learning activities at Sunshine Classes, Pihani, Hardoi.",
-          keywords: "Sunshine Classes Gallery, Coaching Infrastructure Hardoi, Tuition Classrooms Hardoi District, Study Hall Photos, Student Activities"
-        };
-      case '/contact':
-        return {
-          title: "Contact Sunshine Classes | Campus Location & Helpdesk in Hardoi District & Pihani",
-          description: "Get in touch with Sunshine Classes in Pihani, Hardoi district. Reach us at +91-8707738284, +91-9161586254, or contact@sunshineclasses.org. Campus address: Mohalla Mishrana, Opp. Subhash Park, Pihani, Hardoi.",
-          keywords: "Contact Sunshine Classes, Phone Number Hardoi Tuition, Address Coaching Pihani Hardoi, Google Maps Sunshine Classes, Support Email ERP"
-        };
-      case '/fees':
-        return {
-          title: "Transparent Fee Structure & Secure Online Payment Portal | Sunshine Classes Hardoi",
-          description: "View our affordable monthly fee ledgers, payment schedules, and pay securely via UPI, QR, or bank transfer. Providing affordable, high-quality tuition education across Hardoi district.",
-          keywords: "Affordable Fees Tuition Hardoi, Tuition Fee Portal, Online Fee Payment Hardoi District, UPI QR Fees, Sunshine Classes Billing"
-        };
-      case '/privacy':
-      case '/privacy-policy':
-        return {
-          title: "Privacy Policy & Student Data Protection | Sunshine Classes Hardoi District",
-          description: "Official privacy statement and student data protection standards for Sunshine Classes (Hardoi District & Pihani). Learn how we safeguard student records, parent contact numbers, and ERP credentials.",
-          keywords: "Privacy Policy Sunshine Classes, Student Data Protection Hardoi, Coaching ERP Security, Sunshine Privacy"
-        };
-      case '/terms':
-      case '/terms-and-conditions':
-        return {
-          title: "Terms of Admission & Student Code of Conduct | Sunshine Classes Hardoi District",
-          description: "Review the institutional rules, attendance regulations, monthly fee billing schedules, and campus code of conduct for enrolled students at Sunshine Classes (Hardoi District & Pihani).",
-          keywords: "Terms of Admission Sunshine Classes, Coaching Code of Conduct Hardoi, Institute Rules Hardoi District, Tuition Fee Terms"
-        };
-      case '/login':
-      case '/login/student':
-      case '/login/admin':
-      case '/student/login':
-      case '/admin/login':
-        return {
-          title: "Portal Login | Sunshine Classes ERP Management System",
-          description: "Secure login portal for Sunshine Classes students, teachers, receptionists, and administrators across Hardoi district. Access homework, tests, attendance, and fee status records.",
-          keywords: "Sunshine ERP Login, Student Login Hardoi, Coaching Admin Portal, Teacher Dashboard Login"
-        };
-      case '/404':
-        return {
-          title: "404 - Page Not Found | Sunshine Classes Hardoi District & Pihani",
-          description: "The requested page on Sunshine Classes could not be found. Explore our tuition courses, study material hub, or contact our campus helpdesk in Pihani, Hardoi.",
-          keywords: "404 Page Not Found, Sunshine Classes Hardoi, Sunshine Classes Pihani"
-        };
-      default:
-        if (pathname.includes('/store/') || pathname.includes('/books/') || pathname.includes('/product/')) {
-          return {
-            title: "Sunshine Store Product Details | Textbooks & Resources Hardoi District & Pihani",
-            description: "Explore book details, edition specifications, and available stock at Sunshine Classes campus store in Pihani, Hardoi.",
-            keywords: "Sunshine Store Books, Textbook Hardoi, School Study Book Hardoi District"
-          };
-        }
-        return {
-          title: "Sunshine Classes | Best Coaching Institute & Tuitions in Hardoi District & Pihani",
-          description: "Sunshine Classes is the leading coaching institute in Hardoi district & Pihani, offering premium education for Classes 1 to 10. Experienced educators, personalized learning paths, weekly mock tests, and smart tech integration.",
-          keywords: "Best Coaching in Hardoi, Coaching Institute in Hardoi District, Top Tuitions in Hardoi, Best Coaching Classes in Pihani, Top Coaching Near Me Hardoi, Affordable Tuition Hardoi, Board Preparation Hardoi, CBSE UP Board Coaching"
-        };
-    }
-  };
-
-  const baseConfig = getSEOConfig(location.pathname);
-  const config = {
-    title: title || baseConfig.title,
-    description: description || baseConfig.description,
-    keywords: keywords || baseConfig.keywords
-  };
-  const siteUrl = ((import.meta as any).env.VITE_SITE_URL || window.location.origin).replace(/\/$/, "");
-  const canonicalUrl = `${siteUrl}${location.pathname}`;
+  const envSiteUrl = ((import.meta as any).env?.VITE_SITE_URL || '').trim().replace(/\/$/, '');
+  const siteUrl = envSiteUrl || (window.location.hostname.includes('sunshineclasses.net') ? CANONICAL_SITE_URL : window.location.origin);
+  const canonicalUrl = `${siteUrl}${effectiveCanonicalPath === '/' ? '/' : effectiveCanonicalPath}`;
+  const ogImageUrl = `${siteUrl}${DEFAULT_OG_IMAGE_PATH}`;
 
   useEffect(() => {
     // 1. Dynamic document title
-    document.title = config.title;
+    document.title = effectiveTitle;
 
-    // 2. Helper to set/update meta tags in the head
-    const updateOrCreateMeta = (nameAttr: string, valueAttr: string, content: string) => {
-      let element = document.querySelector(`meta[${nameAttr}="${valueAttr}"]`);
+    // 2. Helper to set/update meta tags cleanly without creating duplicates
+    const updateOrCreateMeta = (nameAttr: 'name' | 'property', valueAttr: string, content: string) => {
+      const selector = `meta[${nameAttr}="${valueAttr}"]`;
+      const existing = document.querySelectorAll(selector);
+      let element = existing[0] as HTMLMetaElement | undefined;
       if (!element) {
         element = document.createElement('meta');
         element.setAttribute(nameAttr, valueAttr);
         document.head.appendChild(element);
+      } else if (existing.length > 1) {
+        for (let i = 1; i < existing.length; i++) {
+          existing[i].remove();
+        }
       }
       element.setAttribute('content', content);
     };
 
+    const robotsValue = effectiveNoindex
+      ? 'noindex, nofollow'
+      : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
+
     // Update standard SEO meta tags
-    updateOrCreateMeta('name', 'description', config.description);
-    updateOrCreateMeta('name', 'keywords', config.keywords);
-    updateOrCreateMeta('name', 'robots', 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1');
+    updateOrCreateMeta('name', 'description', effectiveDescription);
+    updateOrCreateMeta('name', 'keywords', effectiveKeywords);
+    updateOrCreateMeta('name', 'robots', robotsValue);
+    updateOrCreateMeta('name', 'googlebot', robotsValue);
     updateOrCreateMeta('name', 'author', 'Sunshine Classes');
 
     // Update Open Graph (OG) social sharing tags
-    updateOrCreateMeta('property', 'og:title', config.title);
-    updateOrCreateMeta('property', 'og:description', config.description);
+    updateOrCreateMeta('property', 'og:title', effectiveTitle);
+    updateOrCreateMeta('property', 'og:description', effectiveDescription);
     updateOrCreateMeta('property', 'og:type', 'website');
     updateOrCreateMeta('property', 'og:url', canonicalUrl);
     updateOrCreateMeta('property', 'og:site_name', 'Sunshine Classes');
-    updateOrCreateMeta('property', 'og:image', 'https://images.unsplash.com/photo-1577896851231-70ef18881754?auto=format&fit=crop&w=1200&h=630&q=80'); // Custom classroom sharing banner
+    updateOrCreateMeta('property', 'og:image', ogImageUrl);
     updateOrCreateMeta('property', 'og:locale', 'en_IN');
 
     // Update Twitter Cards social sharing tags
     updateOrCreateMeta('name', 'twitter:card', 'summary_large_image');
-    updateOrCreateMeta('name', 'twitter:title', config.title);
-    updateOrCreateMeta('name', 'twitter:description', config.description);
-    updateOrCreateMeta('name', 'twitter:image', 'https://images.unsplash.com/photo-1577896851231-70ef18881754?auto=format&fit=crop&w=1200&h=630&q=80');
+    updateOrCreateMeta('name', 'twitter:title', effectiveTitle);
+    updateOrCreateMeta('name', 'twitter:description', effectiveDescription);
+    updateOrCreateMeta('name', 'twitter:image', ogImageUrl);
 
     // Mobile / Browser tags
     updateOrCreateMeta('name', 'apple-mobile-web-app-capable', 'yes');
     updateOrCreateMeta('name', 'apple-mobile-web-app-status-bar-style', 'black-translucent');
-    updateOrCreateMeta('name', 'theme-color', '#0f172a'); // slate-900 theme color matches dark style
+    updateOrCreateMeta('name', 'theme-color', '#f59e0b');
 
-    // 3. Dynamic Canonical Link Tag
-    let canonicalLink = document.querySelector('link[rel="canonical"]');
+    // 3. Dynamic Canonical Link Tag (deduplicated)
+    const canonicalTags = document.querySelectorAll('link[rel="canonical"]');
+    let canonicalLink = canonicalTags[0] as HTMLLinkElement | undefined;
     if (!canonicalLink) {
       canonicalLink = document.createElement('link');
       canonicalLink.setAttribute('rel', 'canonical');
       document.head.appendChild(canonicalLink);
+    } else if (canonicalTags.length > 1) {
+      for (let i = 1; i < canonicalTags.length; i++) {
+        canonicalTags[i].remove();
+      }
     }
     canonicalLink.setAttribute('href', canonicalUrl);
 
-    // 4. Inject Dynamic Structured Data (JSON-LD)
+    // Remove SSR breadcrumb script once React manages structured data dynamically
+    const ssrBreadcrumb = document.getElementById('seo-breadcrumbs-ssr');
+    if (ssrBreadcrumb) ssrBreadcrumb.remove();
+
+    // 4. Inject Dynamic Structured Data (JSON-LD) for indexable public pages
     const injectJSONLD = (id: string, schema: object) => {
       let script = document.getElementById(id);
       if (!script) {
@@ -276,232 +179,42 @@ export function SEOHead({ title, description, keywords }: SEOHeadProps = {}) {
         script.setAttribute('type', 'application/ld+json');
         document.head.appendChild(script);
       }
-      script.textContent = JSON.stringify(schema, null, 2);
+      script.textContent = JSON.stringify(schema);
     };
 
-    // Shared Organization/Educational schemas
-    const organizationSchema = {
-      "@context": "https://schema.org",
-      "@type": "EducationalOrganization",
-      "@id": `${siteUrl}/#organization`,
-      "name": "Sunshine Classes",
-      "url": siteUrl,
-      "logo": `${siteUrl}/logo.png`,
-      "image": "https://images.unsplash.com/photo-1577896851231-70ef18881754?auto=format&fit=crop&w=800&q=80",
-      "description": "Leading coaching center in Hardoi district & Pihani for Classes 1 to 10. Excellence in Mathematics, Sciences, Languages, and Board Examinations.",
-      "telephone": "+91-8707738284",
-      "email": "contact@sunshineclasses.org",
-      "foundingDate": "2018",
-      "address": {
-        "@type": "PostalAddress",
-        "streetAddress": "Mohalla Mishrana, Opp. Subhash Park",
-        "addressLocality": "Pihani",
-        "addressRegion": "Hardoi, Uttar Pradesh",
-        "postalCode": "241406",
-        "addressCountry": "IN"
-      },
-      "geo": {
-        "@type": "GeoCoordinates",
-        "latitude": "27.6258",
-        "longitude": "80.2014"
-      },
-      "areaServed": [
-        {
-          "@type": "AdministrativeArea",
-          "name": "Hardoi District",
-          "addressRegion": "Uttar Pradesh"
-        },
-        {
-          "@type": "City",
-          "name": "Hardoi"
-        },
-        {
-          "@type": "City",
-          "name": "Pihani"
-        },
-        {
-          "@type": "City",
-          "name": "Shahabad"
-        },
-        {
-          "@type": "City",
-          "name": "Gopamau"
-        }
-      ],
-      "sameAs": [
-        "https://www.facebook.com/sunshineclassespihani",
-        "https://www.youtube.com/@sunshineclassespihani",
-        "https://www.instagram.com/sunshineclassespihani"
-      ]
-    };
+    if (!effectiveNoindex) {
+      const crumbs = (baseConfig.breadcrumbs && baseConfig.breadcrumbs.length > 0
+        ? baseConfig.breadcrumbs
+        : [{ name: 'Home', path: '/' }]
+      ).map((crumb, idx) => ({
+        '@type': 'ListItem',
+        position: idx + 1,
+        name: crumb.name,
+        item: `${siteUrl}${crumb.path === '/' ? '/' : crumb.path}`
+      }));
 
-    const localBusinessSchema = {
-      "@context": "https://schema.org",
-      "@type": "LocalBusiness",
-      "@id": `${siteUrl}/#localbusiness`,
-      "name": "Sunshine Classes Coaching Institute",
-      "image": "https://images.unsplash.com/photo-1577896851231-70ef18881754?auto=format&fit=crop&w=800&q=80",
-      "telephone": "+918707738284",
-      "email": "contact@sunshineclasses.org",
-      "priceRange": "₹₹",
-      "address": {
-        "@type": "PostalAddress",
-        "streetAddress": "Mohalla Mishrana, Opp. Subhash Park",
-        "addressLocality": "Pihani",
-        "addressRegion": "Hardoi, Uttar Pradesh",
-        "postalCode": "241406",
-        "addressCountry": "IN"
-      },
-      "geo": {
-        "@type": "GeoCoordinates",
-        "latitude": "27.6258",
-        "longitude": "80.2014"
-      },
-      "url": siteUrl,
-      "openingHoursSpecification": [
-        {
-          "@type": "OpeningHoursSpecification",
-          "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
-          "opens": "08:00",
-          "closes": "20:00"
-        },
-        {
-          "@type": "OpeningHoursSpecification",
-          "dayOfWeek": "Sunday",
-          "opens": "09:00",
-          "closes": "14:00"
-        }
-      ],
-      "areaServed": [
-        {
-          "@type": "AdministrativeArea",
-          "name": "Hardoi District",
-          "addressRegion": "Uttar Pradesh"
-        },
-        {
-          "@type": "City",
-          "name": "Hardoi"
-        },
-        {
-          "@type": "City",
-          "name": "Pihani"
-        },
-        {
-          "@type": "City",
-          "name": "Shahabad"
-        },
-        {
-          "@type": "City",
-          "name": "Gopamau"
-        }
-      ]
-    };
-
-    // Breadcrumb schema
-    const crumbs = [
-      { "@type": "ListItem", "position": 1, "name": "Home", "item": siteUrl }
-    ];
-    if (location.pathname !== '/') {
-      const pageName = location.pathname.substring(1).charAt(0).toUpperCase() + location.pathname.substring(2);
-      crumbs.push({
-        "@type": "ListItem",
-        "position": 2,
-        "name": pageName,
-        "item": `${siteUrl}${location.pathname}`
+      injectJSONLD('seo-breadcrumbs-jsonld', {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: crumbs
       });
+
+      injectJSONLD('seo-webpage-jsonld', {
+        '@context': 'https://schema.org',
+        '@type': 'WebPage',
+        '@id': `${canonicalUrl}#webpage`,
+        url: canonicalUrl,
+        name: effectiveTitle,
+        description: effectiveDescription
+      });
+    } else {
+      document.getElementById('seo-breadcrumbs-jsonld')?.remove();
+      document.getElementById('seo-webpage-jsonld')?.remove();
     }
 
-    const breadcrumbSchema = {
-      "@context": "https://schema.org",
-      "@type": "BreadcrumbList",
-      "itemListElement": crumbs
-    };
-
-    // General WebSite & WebPage Schemas
-    const websiteSchema = {
-      "@context": "https://schema.org",
-      "@type": "WebSite",
-      "url": siteUrl,
-      "name": "Sunshine Classes",
-      "potentialAction": {
-        "@type": "SearchAction",
-        "target": {
-          "@type": "EntryPoint",
-          "urlTemplate": `${siteUrl}/search?q={search_term_string}`
-        },
-        "query-input": "required name=search_term_string"
-      }
-    };
-
-    const webpageSchema = {
-      "@context": "https://schema.org",
-      "@type": "WebPage",
-      "@id": `${canonicalUrl}#webpage`,
-      "url": canonicalUrl,
-      "name": config.title,
-      "description": config.description,
-      "isPartOf": { "@id": `${siteUrl}/#website` }
-    };
-
-    // FAQ schema for common admissions & coaching inquiries
-    const faqSchema = {
-      "@context": "https://schema.org",
-      "@type": "FAQPage",
-      "mainEntity": [
-        {
-          "@type": "Question",
-          "name": "Which is the best coaching institute in Hardoi district and Pihani?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "Sunshine Classes is recognized as the leading coaching institute in Hardoi district and Pihani, specializing in academic tuitions and comprehensive exam preparation for students from Classes 1 to 10."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "Do students from across Hardoi district attend Sunshine Classes?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "Yes, Sunshine Classes welcomes students from all across Hardoi district (including Pihani, Hardoi city, Shahabad, Gopamau, and nearby tehsils) with high-impact classroom batches and digital ERP access for notes, online tests, and homework."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "What courses/classes are offered at Sunshine Classes?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "We offer premium tuition coaching for Classes 1 to 10 covering Mathematics, Science, English, Social Sciences, and regional subjects. Complete board prep mock exams and weekly test schedules are integral to the program."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "Does Sunshine Classes offer online admission registrations?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "Yes, Sunshine Classes features an easy digital enrollment portal. Parents can upload student credentials, marksheets, and reserve seats online with real-time status updates and direct roll number generation upon administrative approval."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "Is the fee structure affordable across Hardoi district?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "Absolutely. We pride ourselves on delivering standard, top-tier academic coaching at highly affordable tuition prices in Hardoi (starting from ₹500/month). Invoices, receipt logs, and UPI QR payments can all be processed via our secure student portal."
-          }
-        }
-      ]
-    };
-
-    // Inject all schemas
-    injectJSONLD('seo-org-jsonld', organizationSchema);
-    injectJSONLD('seo-localbiz-jsonld', localBusinessSchema);
-    injectJSONLD('seo-breadcrumbs-jsonld', breadcrumbSchema);
-    injectJSONLD('seo-website-jsonld', websiteSchema);
-    injectJSONLD('seo-webpage-jsonld', webpageSchema);
-    injectJSONLD('seo-faq-jsonld', faqSchema);
-
     // 5. Google Analytics 4 & Tag Manager Preloader Integration
-    const gaMeasurementId = (import.meta as any).env.VITE_GA_MEASUREMENT_ID || "";
-    const gtmId = (import.meta as any).env.VITE_GTM_ID || "";
+    const gaMeasurementId = (import.meta as any).env?.VITE_GA_MEASUREMENT_ID || '';
+    const gtmId = (import.meta as any).env?.VITE_GTM_ID || '';
 
     if (gaMeasurementId && !document.getElementById('ga-script-lib')) {
       const script1 = document.createElement('script');
@@ -536,16 +249,23 @@ export function SEOHead({ title, description, keywords }: SEOHeadProps = {}) {
       document.head.appendChild(script);
     }
 
-    // Always log SPA virtual pageview for Search engine compatibility analysis
-    console.log(`[SEO Engine] Simulated Pageview: "${location.pathname}" - Title: "${config.title}"`);
     trackEvent({
       event: 'page_view',
       category: 'Navigation',
       action: 'View Page',
       label: location.pathname
     });
-
-  }, [location.pathname, config.title, config.description, config.keywords, canonicalUrl]);
+  }, [
+    location.pathname,
+    effectiveTitle,
+    effectiveDescription,
+    effectiveKeywords,
+    effectiveNoindex,
+    canonicalUrl,
+    ogImageUrl,
+    siteUrl,
+    baseConfig.breadcrumbs
+  ]);
 
   return null;
 }

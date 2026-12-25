@@ -1550,10 +1550,8 @@ export default function App() {
     reconnectSignal
   );
 
-  // Update browser tab title and favicon dynamically on mount
+  // Update tab favicon dynamically on mount (preserve route-specific document.title set by SSR & SEOHead)
   useEffect(() => {
-    document.title = "SUNSHINE CLASSES";
-    
     // Ensure all tab favicon links point to the authentic Sunshine Classes emblem
     const v = '20261108_v5';
     const targetHref = `/logo-favicon-32x32.png?v=${v}`;

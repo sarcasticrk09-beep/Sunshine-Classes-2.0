@@ -68,15 +68,19 @@ export const CoursesSection: React.FC<CoursesSectionProps> = ({
             </p>
           </div>
 
-          <button
+          <a
             id="btn-homepage-view-all-courses-mobile"
-            type="button"
-            onClick={handleViewAll}
+            href="/courses"
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              e.preventDefault();
+              handleViewAll();
+            }}
             className="sm:hidden inline-flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-400 whitespace-nowrap shrink-0 cursor-pointer min-h-[34px] mt-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded-md"
           >
             <span>All courses</span>
             <ArrowRight size={13} className="shrink-0" />
-          </button>
+          </a>
         </div>
 
         {/* Compact Stacked Cards on Mobile | 2–4 Column Grid on Desktop */}
@@ -101,16 +105,20 @@ export const CoursesSection: React.FC<CoursesSectionProps> = ({
             </span>
           </p>
 
-          <button
+          <a
             id="btn-homepage-view-all-courses"
-            type="button"
-            onClick={handleViewAll}
+            href="/courses"
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              e.preventDefault();
+              handleViewAll();
+            }}
             className="inline-flex items-center gap-1 sm:gap-1.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white hover:text-amber-600 dark:hover:text-amber-400 transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer min-h-[34px] sm:min-h-[40px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded-md"
           >
             <span className="sm:hidden">Fees &amp; catalog</span>
             <span className="hidden sm:inline">View all courses &amp; fee structure</span>
             <ArrowRight size={14} className="shrink-0 sm:w-[15px] sm:h-[15px]" />
-          </button>
+          </a>
         </div>
       </div>
     </section>

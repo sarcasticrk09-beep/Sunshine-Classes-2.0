@@ -8,6 +8,14 @@ import path from "path";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import { EmailService, escapeHtml, getSmtpStatus, isValidEmailAddress } from "./src/server/notifications/EmailService";
+import {
+  buildRobotsTxt,
+  buildSitemapXml,
+  getCanonicalBaseUrl,
+  handleSeoRedirect,
+  isStaticAssetRequest,
+  sendSeoHtmlResponse
+} from "./src/server/seo/seoMiddleware";
 import helmet from "helmet";
 import compression from "compression";
 import cors from "cors";
@@ -481,87 +489,21 @@ async function startServer() {
     }
   });
 
-  // Dynamic XML Sitemap for Sunshine Classes SEO
+  // Dynamic XML Sitemap for Sunshine Classes SEO (all canonical public routes, courses, categories & published resources)
   app.get("/sitemap.xml", (req, res) => {
-    const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'https';
-    const host = req.get('host') || 'sunshineclasses.net';
-    const domain = (process.env.VITE_SITE_URL || `${protocol}://${host}`).replace(/\/$/, "");
-    const today = new Date().toISOString().split('T')[0];
-
-    const urls = [
-      { loc: "/", priority: "1.0", changefreq: "daily" },
-      { loc: "/about", priority: "0.8", changefreq: "monthly" },
-      { loc: "/faculty", priority: "0.8", changefreq: "monthly" },
-      { loc: "/courses", priority: "0.9", changefreq: "weekly" },
-      { loc: "/enroll", priority: "0.9", changefreq: "monthly" },
-      { loc: "/admissions", priority: "0.8", changefreq: "monthly" },
-      { loc: "/results", priority: "0.8", changefreq: "weekly" },
-      { loc: "/resources", priority: "0.8", changefreq: "weekly" },
-      { loc: "/study-material", priority: "0.8", changefreq: "weekly" },
-      { loc: "/store", priority: "0.8", changefreq: "weekly" },
-      { loc: "/books", priority: "0.8", changefreq: "weekly" },
-      { loc: "/gallery", priority: "0.7", changefreq: "monthly" },
-      { loc: "/contact", priority: "0.8", changefreq: "monthly" },
-      { loc: "/fees", priority: "0.7", changefreq: "monthly" },
-      { loc: "/privacy", priority: "0.3", changefreq: "yearly" },
-      { loc: "/terms", priority: "0.3", changefreq: "yearly" }
-    ];
-
-    let xml = `<?xml version="1.0" encoding="UTF-8"?>\n`;
-    xml += `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`;
-    for (const url of urls) {
-      xml += `  <url>\n`;
-      xml += `    <loc>${domain}${url.loc}</loc>\n`;
-      xml += `    <lastmod>${today}</lastmod>\n`;
-      xml += `    <changefreq>${url.changefreq}</changefreq>\n`;
-      xml += `    <priority>${url.priority}</priority>\n`;
-      xml += `  </url>\n`;
-    }
-    xml += `</urlset>`;
-
-    res.header("Content-Type", "application/xml");
+    const domain = getCanonicalBaseUrl(req);
+    const xml = buildSitemapXml(domain);
+    res.header("Content-Type", "application/xml; charset=utf-8");
+    res.header("Cache-Control", "public, max-age=3600");
     res.status(200).send(xml);
   });
 
-  // Robots.txt to control search engine indexing
+  // Robots.txt to control search engine indexing and block private ERP/auth/payment/API areas
   app.get("/robots.txt", (req, res) => {
-    const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'https';
-    const host = req.get('host') || 'sunshineclasses.net';
-    const domain = (process.env.VITE_SITE_URL || `${protocol}://${host}`).replace(/\/$/, "");
-
-    let txt = `User-agent: *\n`;
-    txt += `Allow: /\n`;
-    txt += `Allow: /about\n`;
-    txt += `Allow: /faculty\n`;
-    txt += `Allow: /courses\n`;
-    txt += `Allow: /enroll\n`;
-    txt += `Allow: /admissions\n`;
-    txt += `Allow: /results\n`;
-    txt += `Allow: /resources\n`;
-    txt += `Allow: /study-material\n`;
-    txt += `Allow: /store\n`;
-    txt += `Allow: /books\n`;
-    txt += `Allow: /gallery\n`;
-    txt += `Allow: /contact\n`;
-    txt += `Allow: /fees\n`;
-    txt += `Allow: /privacy\n`;
-    txt += `Allow: /terms\n`;
-    txt += `\n`;
-    txt += `# Disallow administrative and secure system areas\n`;
-    txt += `Disallow: /admin\n`;
-    txt += `Disallow: /admin/*\n`;
-    txt += `Disallow: /reception\n`;
-    txt += `Disallow: /reception/*\n`;
-    txt += `Disallow: /teacher\n`;
-    txt += `Disallow: /teacher/*\n`;
-    txt += `Disallow: /student\n`;
-    txt += `Disallow: /student/*\n`;
-    txt += `Disallow: /login\n`;
-    txt += `Disallow: /api/*\n`;
-    txt += `\n`;
-    txt += `Sitemap: ${domain}/sitemap.xml\n`;
-
-    res.header("Content-Type", "text/plain");
+    const domain = getCanonicalBaseUrl(req);
+    const txt = buildRobotsTxt(domain);
+    res.header("Content-Type", "text/plain; charset=utf-8");
+    res.header("Cache-Control", "public, max-age=3600");
     res.status(200).send(txt);
   });
 
@@ -3294,8 +3236,9 @@ async function startServer() {
     return ReceiptController.logDownload(req, res, db);
   });
 
-  // Public online receipt verification route (fully public)
+  // Public online receipt verification route (fully public, never indexed)
   app.get("/verify/receipt/:receiptNumber", async (req, res) => {
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
     return ReceiptController.verifyPublic(req, res, db);
   });
 
@@ -5438,17 +5381,39 @@ Sunshine Classes — *Excellence in Education* ☀️`;
     }
   });
 
+  // Canonical 301 redirects for duplicate route aliases (preserve query strings)
+  app.use((req, res, next) => {
+    if (req.method !== "GET" && req.method !== "HEAD") return next();
+    if (isStaticAssetRequest(req.path)) return next();
+    if (handleSeoRedirect(req, res)) return;
+    next();
+  });
+
   // 2. Vite middleware setup for Development & SPA Asset Routing
   const isProduction = process.env.NODE_ENV === "production" || !!process.env.RENDER || !!process.env.VERCEL || !!process.env.RAILWAY_ENVIRONMENT;
   if (!isProduction) {
-    console.log("[Server] Starting in DEVELOPMENT mode (with Vite middleware)...");
+    console.log("[Server] Starting in DEVELOPMENT mode (with Vite middleware + SSR SEO injection)...");
     const vite = await createViteServer({
       server: { middlewareMode: true },
-      appType: "spa",
+      appType: "custom",
     });
     app.use(vite.middlewares);
+
+    app.get("*", async (req, res, next) => {
+      try {
+        if (isStaticAssetRequest(req.path)) {
+          return res.status(404).type("text/plain").send("Asset not found.");
+        }
+        const indexPath = path.join(process.cwd(), "index.html");
+        const rawTemplate = fs.readFileSync(indexPath, "utf-8");
+        const transformed = await vite.transformIndexHtml(req.originalUrl, rawTemplate);
+        sendSeoHtmlResponse(req, res, transformed);
+      } catch (err) {
+        next(err);
+      }
+    });
   } else {
-    console.log("[Server] Starting in PRODUCTION mode (serving compiled assets)...");
+    console.log("[Server] Starting in PRODUCTION mode (serving compiled assets + SSR SEO injection)...");
     const isBundled = __dirname.endsWith("dist") || __dirname.includes("/dist");
     const distPath = isBundled ? __dirname : path.join(process.cwd(), "dist");
     console.log(`[Server] Production Assets Path: "${distPath}"`);
@@ -5464,8 +5429,9 @@ Sunshine Classes — *Excellence in Education* ☀️`;
       res.status(404).type("text/plain").send("Asset not found. The application bundle may have been updated.");
     });
 
-    // General static files (favicon, manifest, logo, etc.)
+    // General static files (favicon, manifest, logo, etc.) — disable index auto-serve so "/" gets SSR SEO injection
     app.use(express.static(distPath, {
+      index: false,
       setHeaders: (res, filePath) => {
         if (
           filePath.endsWith("index.html") || 
@@ -5481,17 +5447,22 @@ Sunshine Classes — *Excellence in Education* ☀️`;
       }
     }));
 
+    const indexPath = path.join(distPath, "index.html");
+    let cachedProdHtml: string | null = null;
+
     app.get("*", (req, res) => {
-      const indexPath = path.join(distPath, "index.html");
-      res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-      res.setHeader("Pragma", "no-cache");
-      res.setHeader("Expires", "0");
-      res.sendFile(indexPath, (err) => {
-        if (err) {
-          console.error(`[Server] Error sending index.html:`, err);
-          res.status(500).send("Error loading application shell. Please check server logs.");
+      if (isStaticAssetRequest(req.path)) {
+        return res.status(404).type("text/plain").send("Asset not found.");
+      }
+      try {
+        if (!cachedProdHtml) {
+          cachedProdHtml = fs.readFileSync(indexPath, "utf-8");
         }
-      });
+        sendSeoHtmlResponse(req, res, cachedProdHtml);
+      } catch (err) {
+        console.error(`[Server] Error sending index.html:`, err);
+        res.status(500).send("Error loading application shell. Please check server logs.");
+      }
     });
   }
 

@@ -100,22 +100,31 @@ export const CourseCard: React.FC<CourseCardProps> = ({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              <button
+              <a
                 id={`btn-explore-mobile-${course.slug}`}
-                type="button"
-                onClick={handleCardClick}
-                className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 cursor-pointer whitespace-nowrap px-1 py-1 min-h-[30px]"
+                href={`/courses/${course.slug}`}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleCardClick();
+                }}
+                className="inline-flex items-center text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 cursor-pointer whitespace-nowrap px-1 py-1 min-h-[30px]"
               >
                 Details
-              </button>
-              <button
+              </a>
+              <a
                 id={`btn-enroll-mobile-${course.slug}`}
-                type="button"
-                onClick={handleEnrollClick}
-                className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-[11px] transition-colors active:scale-[0.98] cursor-pointer min-h-[30px] whitespace-nowrap"
+                href={`/enroll?class=${encodeURIComponent(course.className)}`}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  handleEnrollClick(e);
+                }}
+                className="inline-flex items-center px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-[11px] transition-colors active:scale-[0.98] cursor-pointer min-h-[30px] whitespace-nowrap"
               >
                 Enroll
-              </button>
+              </a>
             </div>
           </div>
         </div>
@@ -176,24 +185,33 @@ export const CourseCard: React.FC<CourseCardProps> = ({
         </div>
 
         <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2.5">
-          <button
+          <a
             id={`btn-explore-${course.slug}`}
-            type="button"
-            onClick={handleCardClick}
+            href={`/courses/${course.slug}`}
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              e.preventDefault();
+              e.stopPropagation();
+              handleCardClick();
+            }}
             className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer min-h-[38px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded-md"
           >
             <span>Details</span>
             <ArrowRight size={13} />
-          </button>
+          </a>
 
-          <button
+          <a
             id={`btn-enroll-card-${course.slug}`}
-            type="button"
-            onClick={handleEnrollClick}
-            className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs transition-colors active:scale-[0.98] cursor-pointer min-h-[38px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 text-center"
+            href={`/enroll?class=${encodeURIComponent(course.className)}`}
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              e.preventDefault();
+              handleEnrollClick(e);
+            }}
+            className="inline-flex items-center px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs transition-colors active:scale-[0.98] cursor-pointer min-h-[38px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 text-center"
           >
             Enroll Now
-          </button>
+          </a>
         </div>
       </div>
     </div>

@@ -37,6 +37,18 @@ export const Footer: React.FC<FooterProps> = ({ setActiveSection }) => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const onSectionLink = (e: React.MouseEvent<HTMLAnchorElement>, sectionId: string) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    handleNavClick(sectionId);
+  };
+
+  const onRouteLink = (e: React.MouseEvent<HTMLAnchorElement>, path: string) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    handleRouteClick(path);
+  };
+
   return (
     <footer className="bg-slate-900 text-slate-300 pt-12 pb-32 xl:pb-16 border-t border-slate-800">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-12">
@@ -90,14 +102,15 @@ export const Footer: React.FC<FooterProps> = ({ setActiveSection }) => {
               </a>
 
               {/* Inquire / Helpdesk Page */}
-              <button
+              <a
                 id="btn-footer-contact-inquire"
-                onClick={() => handleNavClick('contact')}
+                href="/contact"
+                onClick={(e) => onSectionLink(e, 'contact')}
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs px-4 py-3 transition-all cursor-pointer min-h-[44px]"
               >
                 <MapPin size={16} className="text-amber-400" />
                 <span>Campus / Helpdesk</span>
-              </button>
+              </a>
 
             </div>
 
@@ -109,14 +122,15 @@ export const Footer: React.FC<FooterProps> = ({ setActiveSection }) => {
           
           {/* Brand & About Column */}
           <div className="lg:col-span-2 space-y-4 pr-0 lg:pr-6">
-            <button
+            <a
               id="footer-logo-btn"
-              onClick={() => handleNavClick('home')}
-              className="flex items-center gap-2 cursor-pointer text-left focus:outline-none"
+              href="/"
+              onClick={(e) => onSectionLink(e, 'home')}
+              className="inline-flex items-center gap-2 cursor-pointer text-left focus:outline-none"
               title="Sunshine Classes Home"
             >
               <SunshineLogo size="md" showText={true} textColor="light" />
-            </button>
+            </a>
             <p className="text-slate-400 text-xs leading-relaxed font-normal">
               Sunshine Classes is the premier academic institute serving students across Hardoi district and Pihani with structured coaching for Classes 1 to 10. We focus on conceptual clarity, board exam strategies, and individual merit development.
             </p>
@@ -183,44 +197,44 @@ export const Footer: React.FC<FooterProps> = ({ setActiveSection }) => {
             </h4>
             <ul className="space-y-2 text-slate-400">
               <li>
-                <button onClick={() => handleNavClick('home')} className="hover:text-white transition-colors cursor-pointer text-left">
+                <a id="link-footer-home" href="/" onClick={(e) => onSectionLink(e, 'home')} className="hover:text-white transition-colors cursor-pointer text-left">
                   Home Page
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => handleNavClick('courses')} className="hover:text-white transition-colors cursor-pointer text-left">
+                <a id="link-footer-courses" href="/courses" onClick={(e) => onSectionLink(e, 'courses')} className="hover:text-white transition-colors cursor-pointer text-left">
                   Tuition Courses
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => handleNavClick('admissions')} className="hover:text-white transition-colors cursor-pointer text-left">
+                <a id="link-footer-enroll" href="/enroll" onClick={(e) => onSectionLink(e, 'admissions')} className="hover:text-white transition-colors cursor-pointer text-left">
                   Admissions Portal
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => handleRouteClick('/resources')} className="hover:text-white transition-colors cursor-pointer text-left">
+                <a id="link-footer-resources" href="/resources" onClick={(e) => onRouteLink(e, '/resources')} className="hover:text-white transition-colors cursor-pointer text-left">
                   Study Material Hub
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => handleRouteClick('/books')} className="hover:text-white transition-colors cursor-pointer text-left">
+                <a id="link-footer-store" href="/store" onClick={(e) => onRouteLink(e, '/store')} className="hover:text-white transition-colors cursor-pointer text-left">
                   Sunshine Store
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => handleNavClick('results')} className="hover:text-white transition-colors cursor-pointer text-left">
-                  Board Toppers & Merit
-                </button>
+                <a id="link-footer-results" href="/results" onClick={(e) => onSectionLink(e, 'results')} className="hover:text-white transition-colors cursor-pointer text-left">
+                  Board Toppers &amp; Merit
+                </a>
               </li>
               <li>
-                <button onClick={() => handleNavClick('about')} className="hover:text-white transition-colors cursor-pointer text-left">
+                <a id="link-footer-about" href="/about" onClick={(e) => onSectionLink(e, 'about')} className="hover:text-white transition-colors cursor-pointer text-left">
                   About Sunshine Classes
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => handleNavClick('contact')} className="hover:text-white transition-colors cursor-pointer text-left">
-                  Contact & Location
-                </button>
+                <a id="link-footer-contact" href="/contact" onClick={(e) => onSectionLink(e, 'contact')} className="hover:text-white transition-colors cursor-pointer text-left">
+                  Contact &amp; Location
+                </a>
               </li>
             </ul>
           </div>
@@ -232,34 +246,34 @@ export const Footer: React.FC<FooterProps> = ({ setActiveSection }) => {
             </h4>
             <ul className="space-y-2 text-slate-400">
               <li>
-                <button onClick={() => handleRouteClick('/resources')} className="hover:text-white transition-colors cursor-pointer text-left">
+                <a id="link-footer-notes" href="/resources/notes" onClick={(e) => onRouteLink(e, '/resources/notes')} className="hover:text-white transition-colors cursor-pointer text-left">
                   Chapter Wise Notes
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => handleRouteClick('/resources')} className="hover:text-white transition-colors cursor-pointer text-left">
-                  10-Year Board PYQs
-                </button>
+                <a id="link-footer-imp-questions" href="/resources/important-questions" onClick={(e) => onRouteLink(e, '/resources/important-questions')} className="hover:text-white transition-colors cursor-pointer text-left">
+                  Important Questions
+                </a>
               </li>
               <li>
-                <button onClick={() => handleRouteClick('/resources')} className="hover:text-white transition-colors cursor-pointer text-left">
+                <a id="link-footer-formula-sheets" href="/resources/formula-sheets" onClick={(e) => onRouteLink(e, '/resources/formula-sheets')} className="hover:text-white transition-colors cursor-pointer text-left">
                   Math Formula Sheets
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => handleRouteClick('/resources')} className="hover:text-white transition-colors cursor-pointer text-left">
+                <a id="link-footer-worksheets" href="/resources/worksheets" onClick={(e) => onRouteLink(e, '/resources/worksheets')} className="hover:text-white transition-colors cursor-pointer text-left">
                   Science Worksheets
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => handleRouteClick('/resources')} className="hover:text-white transition-colors cursor-pointer text-left">
+                <a id="link-footer-sample-papers" href="/resources/sample-papers" onClick={(e) => onRouteLink(e, '/resources/sample-papers')} className="hover:text-white transition-colors cursor-pointer text-left">
                   Sample Practice Papers
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => handleRouteClick('/resources')} className="hover:text-white transition-colors cursor-pointer text-left">
-                  NCERT PDF Downloads
-                </button>
+                <a id="link-footer-syllabus" href="/resources/syllabus" onClick={(e) => onRouteLink(e, '/resources/syllabus')} className="hover:text-white transition-colors cursor-pointer text-left">
+                  Syllabus &amp; Blueprints
+                </a>
               </li>
             </ul>
           </div>
@@ -267,48 +281,52 @@ export const Footer: React.FC<FooterProps> = ({ setActiveSection }) => {
           {/* Sunshine Store & Portals Column */}
           <div className="space-y-3">
             <h4 className="font-display font-black text-xs uppercase tracking-wider text-amber-400">
-              Store & Portals
+              Store &amp; Portals
             </h4>
             <ul className="space-y-2 text-slate-400">
               <li>
-                <button onClick={() => handleRouteClick('/books')} className="hover:text-white transition-colors cursor-pointer text-left">
+                <a id="link-footer-store-books" href="/store/books" onClick={(e) => onRouteLink(e, '/store/books')} className="hover:text-white transition-colors cursor-pointer text-left">
                   NCERT Textbooks
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => handleRouteClick('/books')} className="hover:text-white transition-colors cursor-pointer text-left">
+                <a id="link-footer-store-papers" href="/store/practice-papers" onClick={(e) => onRouteLink(e, '/store/practice-papers')} className="hover:text-white transition-colors cursor-pointer text-left">
                   Practice Test Workbooks
-                </button>
+                </a>
               </li>
               <li>
-                <button onClick={() => handleRouteClick('/books')} className="hover:text-white transition-colors cursor-pointer text-left">
-                  Science Lab Manuals
-                </button>
+                <a id="link-footer-store-notebooks" href="/store/notebooks" onClick={(e) => onRouteLink(e, '/store/notebooks')} className="hover:text-white transition-colors cursor-pointer text-left">
+                  Notebooks &amp; Registers
+                </a>
               </li>
               <li>
-                <button onClick={() => handleRouteClick('/books')} className="hover:text-white transition-colors cursor-pointer text-left">
-                  Stationery & Supplies
-                </button>
+                <a id="link-footer-store-stationery" href="/store/stationery" onClick={(e) => onRouteLink(e, '/store/stationery')} className="hover:text-white transition-colors cursor-pointer text-left">
+                  Stationery &amp; Supplies
+                </a>
               </li>
               <li className="pt-2 border-t border-slate-800">
-                <button
+                <a
                   id="btn-footer-student-portal"
-                  onClick={() => handleRouteClick('/login/student')}
+                  href="/login/student"
+                  rel="nofollow"
+                  onClick={(e) => onRouteLink(e, '/login/student')}
                   className="hover:text-amber-400 font-bold transition-colors cursor-pointer text-left flex items-center gap-1.5"
                 >
                   <LogIn size={13} className="text-brand-blue" />
                   <span>Student Portal</span>
-                </button>
+                </a>
               </li>
               <li>
-                <button
+                <a
                   id="btn-footer-admin-portal"
-                  onClick={() => handleRouteClick('/login/admin')}
+                  href="/login/admin"
+                  rel="nofollow"
+                  onClick={(e) => onRouteLink(e, '/login/admin')}
                   className="hover:text-amber-400 font-bold transition-colors cursor-pointer text-left flex items-center gap-1.5"
                 >
                   <LogIn size={13} className="text-amber-400" />
                   <span>Administration Portal</span>
-                </button>
+                </a>
               </li>
             </ul>
           </div>
@@ -340,27 +358,38 @@ export const Footer: React.FC<FooterProps> = ({ setActiveSection }) => {
             </span>
           </div>
           <div className="flex items-center gap-4">
-            <button
+            <a
               id="btn-footer-privacy-policy"
-              onClick={() => setLegalModalTab('privacy')}
+              href="/privacy-policy"
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                setLegalModalTab('privacy');
+              }}
               className="hover:text-amber-400 transition-colors cursor-pointer"
             >
               Privacy Policy
-            </button>
-            <button
+            </a>
+            <a
               id="btn-footer-terms-of-admission"
-              onClick={() => setLegalModalTab('terms')}
+              href="/terms"
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                setLegalModalTab('terms');
+              }}
               className="hover:text-amber-400 transition-colors cursor-pointer"
             >
               Terms of Admission
-            </button>
-            <button
+            </a>
+            <a
               id="btn-footer-helpdesk"
-              onClick={() => handleNavClick('contact')}
+              href="/contact"
+              onClick={(e) => onSectionLink(e, 'contact')}
               className="hover:text-slate-400 transition-colors cursor-pointer"
             >
-              Helpdesk & Support
-            </button>
+              Helpdesk &amp; Support
+            </a>
           </div>
         </div>
 

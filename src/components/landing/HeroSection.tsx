@@ -26,7 +26,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
       label: 'Board Success',
       sublabel: 'Class 10 CBSE Results',
       valueColor: 'text-amber-500 dark:text-amber-400',
-      target: 'results'
+      target: 'results',
+      href: '/results'
     },
     {
       id: 'btn-hero-tile-batch',
@@ -34,7 +35,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
       label: 'Max Batch Size',
       sublabel: 'Personalized Attention',
       valueColor: 'text-blue-600 dark:text-blue-400',
-      target: 'courses'
+      target: 'courses',
+      href: '/courses'
     },
     {
       id: 'btn-hero-tile-notes',
@@ -42,7 +44,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
       label: 'NCERT Notes',
       sublabel: 'Chapterwise Worksheets',
       valueColor: 'text-emerald-600 dark:text-emerald-400',
-      target: 'resources'
+      target: 'resources',
+      href: '/resources'
     },
     {
       id: 'btn-hero-tile-store',
@@ -50,9 +53,16 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
       label: 'Book Depot',
       sublabel: 'On-Campus Essentials',
       valueColor: 'text-violet-600 dark:text-violet-400',
-      target: 'store'
+      target: 'store',
+      href: '/store'
     }
   ];
+
+  const handleAnchorNav = (e: React.MouseEvent<HTMLAnchorElement>, target: string) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    onNavigateSection(target);
+  };
 
   return (
     <section
@@ -97,10 +107,10 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
             {/* Single-Line CTA Group */}
             <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 pt-1">
-              <button
+              <a
                 id="btn-hero-enroll-now"
-                type="button"
-                onClick={() => onNavigateSection('admissions')}
+                href="/enroll"
+                onClick={(e) => handleAnchorNav(e, 'admissions')}
                 className="group relative inline-flex items-center justify-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-slate-950 font-bold text-sm px-5 py-3 shadow-sm shadow-amber-500/25 hover:shadow-md hover:shadow-amber-500/30 transform-gpu transition-[transform,background-color,box-shadow] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] motion-reduce:transition-none motion-reduce:transform-none cursor-pointer touch-manipulation select-none whitespace-nowrap shrink-0 min-h-[48px] sm:min-h-[46px] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-950 focus-visible:ring-offset-2 focus-visible:ring-offset-[#fffdf9] dark:focus-visible:ring-white dark:focus-visible:ring-offset-slate-950"
               >
                 <GraduationCap
@@ -112,13 +122,13 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   size={15}
                   className="shrink-0 transform-gpu transition-transform duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-1 group-focus-visible:translate-x-1 motion-reduce:transform-none"
                 />
-              </button>
+              </a>
 
               <div className="grid grid-cols-2 sm:flex sm:items-center gap-2.5 sm:gap-3">
-                <button
+                <a
                   id="btn-hero-browse-resources"
-                  type="button"
-                  onClick={() => onNavigateSection('resources')}
+                  href="/resources"
+                  onClick={(e) => handleAnchorNav(e, 'resources')}
                   className="group inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 hover:bg-emerald-50/60 dark:hover:bg-emerald-500/10 hover:border-emerald-500 dark:hover:border-emerald-400 active:bg-emerald-50 dark:active:bg-emerald-500/15 text-slate-900 dark:text-slate-100 font-semibold text-xs sm:text-sm px-3 sm:px-4 py-3 shadow-xs hover:shadow-sm transform-gpu transition-[transform,background-color,border-color,box-shadow] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] motion-reduce:transition-none motion-reduce:transform-none cursor-pointer touch-manipulation select-none whitespace-nowrap shrink-0 min-h-[48px] sm:min-h-[46px] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-700 focus-visible:ring-offset-2 focus-visible:ring-offset-[#fffdf9] dark:focus-visible:ring-emerald-300 dark:focus-visible:ring-offset-slate-950"
                 >
                   <BookOpen
@@ -126,12 +136,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                     className="text-emerald-600 dark:text-emerald-400 shrink-0 transform-gpu transition-transform duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-110 group-focus-visible:scale-110 motion-reduce:transform-none"
                   />
                   <span className="truncate">Study Material</span>
-                </button>
+                </a>
 
-                <button
+                <a
                   id="btn-hero-visit-store"
-                  type="button"
-                  onClick={() => onNavigateSection('store')}
+                  href="/store"
+                  onClick={(e) => handleAnchorNav(e, 'store')}
                   className="group inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl border border-amber-300 dark:border-amber-500/60 bg-amber-50/80 dark:bg-amber-500/10 hover:bg-amber-100/90 dark:hover:bg-amber-500/20 hover:border-amber-500 dark:hover:border-amber-400 active:bg-amber-200/70 dark:active:bg-amber-500/25 text-slate-900 dark:text-amber-50 font-semibold text-xs sm:text-sm px-3 sm:px-4 py-3 shadow-xs hover:shadow-sm transform-gpu transition-[transform,background-color,border-color,box-shadow] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] motion-reduce:transition-none motion-reduce:transform-none cursor-pointer touch-manipulation select-none whitespace-nowrap shrink-0 min-h-[48px] sm:min-h-[46px] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-700 focus-visible:ring-offset-2 focus-visible:ring-offset-[#fffdf9] dark:focus-visible:ring-amber-300 dark:focus-visible:ring-offset-slate-950"
                 >
                   <ShoppingBag
@@ -139,7 +149,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                     className="text-amber-700 dark:text-amber-400 shrink-0 transform-gpu transition-transform duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-110 group-focus-visible:scale-110 motion-reduce:transform-none"
                   />
                   <span className="truncate">Sunshine Store</span>
-                </button>
+                </a>
               </div>
             </div>
 
@@ -205,12 +215,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               {/* 2x2 Interactive Metrics Grid */}
               <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
                 {advantageTiles.map((tile) => (
-                  <button
+                  <a
                     key={tile.id}
                     id={tile.id}
-                    type="button"
-                    onClick={() => onNavigateSection(tile.target)}
-                    className="group rounded-xl sm:rounded-2xl border border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 hover:bg-white dark:hover:bg-slate-800 hover:border-amber-300 dark:hover:border-amber-500/50 p-3 sm:p-4 text-left transform-gpu transition-[transform,background-color,border-color,box-shadow] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] motion-reduce:transition-none motion-reduce:transform-none cursor-pointer touch-manipulation select-none focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-950 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-white dark:focus-visible:ring-offset-slate-900"
+                    href={tile.href}
+                    onClick={(e) => handleAnchorNav(e, tile.target)}
+                    className="group block rounded-xl sm:rounded-2xl border border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 hover:bg-white dark:hover:bg-slate-800 hover:border-amber-300 dark:hover:border-amber-500/50 p-3 sm:p-4 text-left transform-gpu transition-[transform,background-color,border-color,box-shadow] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] motion-reduce:transition-none motion-reduce:transform-none cursor-pointer touch-manipulation select-none focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-950 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-white dark:focus-visible:ring-offset-slate-900"
                   >
                     <span
                       className={`block font-display text-xl sm:text-2xl lg:text-[1.7rem] font-extrabold tracking-tight tabular-nums leading-tight ${tile.valueColor}`}
@@ -223,7 +233,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                     <span className="block text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
                       {tile.sublabel}
                     </span>
-                  </button>
+                  </a>
                 ))}
               </div>
 
