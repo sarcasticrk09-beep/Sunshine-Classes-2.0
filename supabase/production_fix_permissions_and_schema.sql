@@ -1,4 +1,9 @@
 -- ==============================================================================
+-- DEPRECATED / DO NOT RUN IN PRODUCTION AS-IS
+-- This legacy script creates overly permissive anon_all/authenticated_all RLS
+-- policies and trusts client metadata roles in handle_new_user().
+-- Use supabase/migrations/20261226_reconcile_auth_audit_and_rls.sql instead.
+-- ==============================================================================
 -- SUNSHINE CLASSES ERP - COMPLETE PRODUCTION SCHEMA & PERMISSIONS REPAIR
 -- Target Database: Supabase Production (nqxthuycvltpuptejjot)
 -- Run this in Supabase Dashboard -> SQL Editor -> New Query -> Run

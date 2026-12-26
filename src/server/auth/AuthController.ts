@@ -11,6 +11,7 @@ import {
   clearSessionCookie,
 } from './AuthMiddleware';
 import { PasswordService } from './PasswordService';
+import { AuditLogger } from './AuditLogger';
 import { EmailService, isSmtpConfigured } from '../notifications/EmailService';
 import {
   serverSupabase,
@@ -199,6 +200,78 @@ export class AuthController {
 
   private static clearFailedAttempts(key: string): void {
     this.loginAttempts.delete(key);
+  }
+
+  private static extractClientMeta(req: Request): { ipAddress: string; deviceInfo: string } {
+    const rawIp = String(req.ip || req.headers['x-forwarded-for'] || 'unknown').split(',')[0].trim();
+    const rawUa = String(req.headers['user-agent'] || 'unknown').trim();
+    return {
+      ipAddress: rawIp.slice(0, 45) || 'unknown',
+      deviceInfo: rawUa.slice(0, 200) || 'unknown',
+    };
+  }
+
+  private static maskIdentifierForLog(raw: string, kind: string): string {
+    const clean = String(raw || '').trim();
+    if (!clean) return 'empty';
+    if (kind === 'email') {
+      const at = clean.indexOf('@');
+      if (at <= 1) return '***';
+      return `${clean[0]}***${clean.slice(at)}`;
+    }
+    if (kind === 'phone') {
+      const digits = clean.replace(/\D/g, '');
+      return digits.length >= 4 ? `******${digits.slice(-4)}` : '******';
+    }
+    return clean.replace(/[\r\n\t]+/g, ' ').slice(0, 32);
+  }
+
+  private static async recordLastLogin(userId: string, username?: string): Promise<void> {
+    const nowIso = new Date().toISOString();
+    if (memoryStore?.users && !Array.isArray(memoryStore.users) && memoryStore.users[userId]) {
+      memoryStore.users[userId].lastLogin = nowIso;
+      memoryStore.users[userId].last_login = nowIso;
+      memoryStore.users[userId].updatedAt = nowIso;
+    }
+
+    try {
+      const usersFile = path.join(process.cwd(), 'data_private', 'data_store', 'users.json');
+      if (fs.existsSync(usersFile)) {
+        const raw = JSON.parse(fs.readFileSync(usersFile, 'utf-8'));
+        const items: any[] = Array.isArray(raw) ? raw : Array.isArray(raw?.items) ? raw.items : [];
+        let changed = false;
+        for (const u of items) {
+          if (
+            u &&
+            (String(u.id) === String(userId) ||
+              (username && String(u.username || '').toLowerCase() === username.toLowerCase()))
+          ) {
+            u.lastLogin = nowIso;
+            u.updatedAt = nowIso;
+            changed = true;
+          }
+        }
+        if (changed) {
+          const tmpPath = `${usersFile}.${process.pid}.${Date.now()}.tmp`;
+          const payload = Array.isArray(raw) ? items : { ...raw, items };
+          fs.writeFileSync(tmpPath, JSON.stringify(payload, null, 2), 'utf-8');
+          fs.renameSync(tmpPath, usersFile);
+        }
+      }
+    } catch {
+      // Non-blocking private store update
+    }
+
+    if (isServerSupabaseConfigured) {
+      try {
+        await serverSupabase
+          .from('users')
+          .update({ last_login: nowIso, updated_at: nowIso })
+          .eq('id', userId);
+      } catch {
+        // Non-blocking Supabase update
+      }
+    }
   }
 
   /**
@@ -584,9 +657,19 @@ export class AuthController {
         });
       }
 
+      const clientMeta = AuthController.extractClientMeta(req);
+      const maskedId = AuthController.maskIdentifierForLog(parsedId.value, parsedId.kind);
       const attemptKey = AuthController.getAttemptKey(req, parsedId.value);
       const lockout = AuthController.checkLockout(attemptKey);
       if (lockout.locked) {
+        void AuditLogger.log(
+          'AUTH_LOGIN_LOCKED',
+          maskedId,
+          `Blocked sign-in during active lockout (${parsedId.kind}).`,
+          'FAILURE',
+          undefined,
+          { performedBy: maskedId, ...clientMeta }
+        );
         return res.status(429).json({
           success: false,
           code: 'ACCOUNT_TEMPORARILY_LOCKED',
@@ -597,7 +680,15 @@ export class AuthController {
 
       const { user: matchedUser } = await AuthController.findAccountByIdentifier(parsedId.value);
       if (!matchedUser) {
-        AuthController.recordFailedAttempt(attemptKey);
+        const fail = AuthController.recordFailedAttempt(attemptKey);
+        void AuditLogger.log(
+          fail.locked ? 'AUTH_ACCOUNT_LOCKOUT' : 'AUTH_LOGIN_FAILURE',
+          maskedId,
+          `Sign-in failed (${parsedId.kind}, unmatched identifier).`,
+          'FAILURE',
+          undefined,
+          { performedBy: maskedId, ...clientMeta }
+        );
         return res.status(401).json({
           success: false,
           error: GENERIC_INVALID_LOGIN_MSG,
@@ -605,6 +696,14 @@ export class AuthController {
       }
 
       if (matchedUser.is_locked || String(matchedUser.status || '').toUpperCase() === 'LOCKED') {
+        void AuditLogger.log(
+          'AUTH_LOGIN_LOCKED',
+          String(matchedUser.username || maskedId),
+          `Blocked sign-in on locked account (${sanitizeRole(matchedUser.role)}).`,
+          'FAILURE',
+          String(matchedUser.id || ''),
+          { performedBy: String(matchedUser.username || maskedId), ...clientMeta }
+        );
         return res.status(403).json({
           success: false,
           code: 'ACCOUNT_LOCKED',
@@ -619,6 +718,16 @@ export class AuthController {
 
       if (!matched) {
         const fail = AuthController.recordFailedAttempt(attemptKey);
+        void AuditLogger.log(
+          fail.locked ? 'AUTH_ACCOUNT_LOCKOUT' : 'AUTH_LOGIN_FAILURE',
+          String(matchedUser.username || maskedId),
+          fail.locked
+            ? `Account temporarily locked after ${MAX_FAILED_ATTEMPTS} failed sign-in attempts (${sanitizeRole(matchedUser.role)}).`
+            : `Invalid password attempt (${sanitizeRole(matchedUser.role)}, ${fail.remaining} remaining).`,
+          'FAILURE',
+          String(matchedUser.id || ''),
+          { performedBy: String(matchedUser.username || maskedId), ...clientMeta }
+        );
         if (fail.locked) {
           return res.status(429).json({
             success: false,
@@ -651,6 +760,15 @@ export class AuthController {
       );
 
       setSessionCookie(res, token, maxAge);
+      await AuthController.recordLastLogin(String(matchedUser.id || matchedUser.uid || ''), matchedUser.username);
+      void AuditLogger.log(
+        'AUTH_LOGIN_SUCCESS',
+        String(payload.username || maskedId),
+        `Sign-in succeeded (${payload.role}, method: ${parsedId.kind}).`,
+        'SUCCESS',
+        String(payload.id || ''),
+        { performedBy: String(payload.username || maskedId), ...clientMeta }
+      );
 
       return res.status(200).json({
         success: true,
@@ -962,7 +1080,16 @@ export class AuthController {
         targetAccount,
         currentPassword
       );
+      const clientMeta = AuthController.extractClientMeta(req);
       if (!matched) {
+        void AuditLogger.log(
+          'PASSWORD_CHANGE_FAILURE',
+          String(req.user.username || 'user'),
+          `Self-service password change rejected: current password mismatch (${req.user.role}).`,
+          'FAILURE',
+          String(uid),
+          { performedBy: String(req.user.username || uid), ...clientMeta }
+        );
         return res.status(401).json({
           success: false,
           error: 'Your current password is incorrect.',
@@ -984,6 +1111,15 @@ export class AuthController {
         true
       );
       setSessionCookie(res, token, maxAge);
+
+      void AuditLogger.log(
+        'PASSWORD_CHANGED',
+        String(req.user.username || 'user'),
+        `Password updated successfully (${req.user.role}).`,
+        'SUCCESS',
+        String(uid),
+        { performedBy: String(req.user.username || uid), ...clientMeta }
+      );
 
       return res.status(200).json({
         success: true,
@@ -1041,6 +1177,10 @@ export class AuthController {
         }
       }
 
+      const clientMeta = AuthController.extractClientMeta(req);
+      const maskedId = AuthController.maskIdentifierForLog(parsedId.value, parsedId.kind);
+      let dispatchChannel = 'NONE';
+
       if (emailToSend) {
         let sentViaSmtp = false;
 
@@ -1059,6 +1199,7 @@ export class AuthController {
                 recoveryUrl: actionLink,
               });
               sentViaSmtp = true;
+              dispatchChannel = 'BREVO';
             } else if (linkErr) {
               console.warn('[AuthController.requestPasswordReset] Admin recovery link generation skipped.');
             }
@@ -1072,7 +1213,9 @@ export class AuthController {
             const { error } = await authClient.auth.resetPasswordForEmail(emailToSend, {
               redirectTo: safeRedirectTo,
             });
-            if (error) {
+            if (!error) {
+              dispatchChannel = 'SUPABASE_AUTH';
+            } else {
               console.warn('[AuthController.requestPasswordReset] Supabase recovery fallback declined.');
             }
           } catch {
@@ -1080,6 +1223,16 @@ export class AuthController {
           }
         }
       }
+
+      // Log neutral event metadata only (never log recovery URLs, tokens, or account existence)
+      void AuditLogger.log(
+        'PASSWORD_RESET_REQUESTED',
+        maskedId,
+        `Password recovery request processed (${parsedId.kind}, channel: ${dispatchChannel}).`,
+        'SUCCESS',
+        undefined,
+        { performedBy: maskedId, ...clientMeta }
+      );
 
       // Always return a uniform neutral response to prevent account enumeration
       return res.status(200).json({
@@ -1126,6 +1279,16 @@ export class AuthController {
       );
 
       clearSessionCookie(res);
+
+      const clientMeta = AuthController.extractClientMeta(req);
+      void AuditLogger.log(
+        'PASSWORD_RESET_COMPLETED',
+        String(req.user.username || 'user'),
+        `Password reset finalized via recovery session (${req.user.role}).`,
+        'SUCCESS',
+        String(uid),
+        { performedBy: String(req.user.username || uid), ...clientMeta }
+      );
 
       return res.status(200).json({
         success: true,
@@ -1189,6 +1352,16 @@ export class AuthController {
         syncSupabaseAuth: true,
       });
 
+      const clientMeta = AuthController.extractClientMeta(req);
+      void AuditLogger.log(
+        'ADMIN_PASSWORD_RESET',
+        String(req.user.username || 'admin'),
+        `Administrator issued password reset for target user ID: ${uid} (force change enabled).`,
+        'SUCCESS',
+        String(req.user.id || req.user.uid || ''),
+        { performedBy: String(req.user.username || req.user.id || 'admin'), ...clientMeta }
+      );
+
       return res.status(200).json({
         success: true,
         message: 'Temporary password generated. User will be prompted to set a new password on sign-in.',
@@ -1251,6 +1424,16 @@ export class AuthController {
           AuthController.loginAttempts.delete(key);
         }
       }
+
+      const clientMeta = AuthController.extractClientMeta(req);
+      void AuditLogger.log(
+        'ADMIN_ACCOUNT_UNLOCKED',
+        String(req.user.username || 'admin'),
+        `Administrator unlocked account ID: ${uid}.`,
+        'SUCCESS',
+        String(req.user.id || req.user.uid || ''),
+        { performedBy: String(req.user.username || req.user.id || 'admin'), ...clientMeta }
+      );
 
       return res.status(200).json({
         success: true,

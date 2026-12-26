@@ -376,8 +376,20 @@ async function startServer() {
       normalized.endsWith('.json') &&
       !normalized.startsWith('/api/') &&
       !PUBLIC_JSON_ALLOWLIST.has(normalized);
+    const isProdBlockMode =
+      process.env.NODE_ENV === "production" ||
+      !!process.env.RENDER ||
+      !!process.env.VERCEL ||
+      !!process.env.RAILWAY_ENVIRONMENT;
+    const isViteDevDep =
+      !isProdBlockMode &&
+      normalized.startsWith('/node_modules/.vite/') &&
+      /\.(js|mjs|css|map)$/i.test(normalized);
     const isHiddenDotFile =
-      /\/\./.test(normalized) && !normalized.startsWith('/.well-known/') && !normalized.startsWith('/@');
+      /\/\./.test(normalized) &&
+      !normalized.startsWith('/.well-known/') &&
+      !normalized.startsWith('/@') &&
+      !isViteDevDep;
 
     if (hasTraversal || isPrivatePrefix || isSensitiveExtension || isBlockedJson || isHiddenDotFile) {
       res.setHeader('X-Robots-Tag', 'noindex, nofollow');
@@ -3071,10 +3083,48 @@ async function startServer() {
     }
   };
 
-  // Set up AuditLogger database writer
+  // Set up AuditLogger durable writer (private JSON store + memoryStore + Supabase reconciled columns)
   AuditLogger.setDatabaseLogger(async (logItem: any) => {
     try {
-      await setDoc(doc(db, 'audit_logs', logItem.id), logItem, { merge: true });
+      // 1. Update in-memory store for immediate ERP admin panel reads
+      if (!memoryStore['audit_logs']) memoryStore['audit_logs'] = {};
+      memoryStore['audit_logs'][logItem.id] = logItem;
+
+      // 2. Append durably to private server store (bounded to latest 1000 entries)
+      const auditFile = path.join(syncStoreDir, 'audit_logs.json');
+      let existingItems: any[] = [];
+      if (fs.existsSync(auditFile)) {
+        try {
+          const parsed = JSON.parse(fs.readFileSync(auditFile, 'utf-8'));
+          existingItems = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.items) ? parsed.items : [];
+        } catch {
+          existingItems = [];
+        }
+      }
+      const nextItems = [logItem, ...existingItems.filter((item) => item?.id !== logItem.id)].slice(0, 1000);
+      const tmpAuditPath = `${auditFile}.${process.pid}.${Date.now()}.tmp`;
+      fs.writeFileSync(tmpAuditPath, JSON.stringify({ initialized: true, items: nextItems }, null, 2), 'utf-8');
+      fs.renameSync(tmpAuditPath, auditFile);
+
+      // 3. Persist reconciled snake_case row to Supabase when configured
+      if (isServerSupabaseConfigured) {
+        const dbRow = {
+          id: logItem.id,
+          user_id: logItem.user_id || null,
+          username: logItem.username,
+          action: logItem.action,
+          details: logItem.details,
+          performed_by: logItem.performed_by || logItem.username || 'SYSTEM',
+          status: logItem.status || 'SUCCESS',
+          ip_address: logItem.ip_address || null,
+          device_info: logItem.device_info || null,
+          timestamp: logItem.timestamp,
+        };
+        const { error: sbErr } = await serverSupabase.from('audit_logs').upsert(dbRow);
+        if (sbErr && sbErr.code !== 'PGRST205') {
+          console.warn('[AuditLogger Database] Supabase upsert warning:', sbErr.message);
+        }
+      }
     } catch (e: any) {
       console.warn('[AuditLogger Database] Warning:', e?.message);
     }
@@ -3574,9 +3624,14 @@ async function startServer() {
         authUpdate.email = email;
       }
       if (password) {
+        const hashedPassword = await PasswordService.hashPassword(String(password));
         authUpdate.password = password;
+        updateData.password_hash = hashedPassword;
+        updateData.passwordHash = hashedPassword;
         updateData.mustChangePassword = true;
+        updateData.must_change_password = true;
         updateData.forcePasswordChange = true;
+        updateData.force_password_change = true;
       }
 
       let accountActive = user.active ?? true;
@@ -3589,8 +3644,10 @@ async function startServer() {
       }
 
       updateData.active = accountActive;
+      updateData.status = accountActive ? (isLocked ? 'LOCKED' : 'ACTIVE') : 'INACTIVE';
       if (typeof isLocked === "boolean") {
         updateData.isLocked = isLocked;
+        updateData.is_locked = isLocked;
       }
 
       // Update in Authentication
@@ -3598,10 +3655,49 @@ async function startServer() {
         await getAdminAuth().updateUser(uid, authUpdate);
       }
 
-      // Update in database
+      // Update in database + memoryStore
       await adminDb.collection("users").doc(uid).set(updateData, { merge: true });
 
-      AuditLogger.log("UPDATE_USER", req.user?.username || "Admin", `Updated user ${user.username || uid}. Active: ${accountActive}, Password Reset: ${!!password}`);
+      // Sync updated user record (bcrypt hash only, never plaintext) to private users.json
+      try {
+        const usersFile = path.join(syncStoreDir, 'users.json');
+        if (fs.existsSync(usersFile)) {
+          const raw = JSON.parse(fs.readFileSync(usersFile, 'utf-8'));
+          const items: any[] = Array.isArray(raw) ? raw : Array.isArray(raw?.items) ? raw.items : [];
+          let changed = false;
+          for (const u of items) {
+            if (u && String(u.id) === String(uid)) {
+              Object.assign(u, updateData);
+              delete u.password;
+              changed = true;
+            }
+          }
+          if (changed) {
+            const tmpUsersPath = `${usersFile}.${process.pid}.${Date.now()}.tmp`;
+            fs.writeFileSync(
+              tmpUsersPath,
+              JSON.stringify(Array.isArray(raw) ? items : { ...raw, items }, null, 2),
+              'utf-8'
+            );
+            fs.renameSync(tmpUsersPath, usersFile);
+          }
+        }
+      } catch {
+        // Non-blocking private store sync
+      }
+
+      AuditLogger.log(
+        "UPDATE_USER",
+        req.user?.username || "Admin",
+        `Updated user ${user.username || uid}. Active: ${accountActive}, Password Reset: ${Boolean(password)}`,
+        'SUCCESS',
+        String(req.user?.id || req.user?.uid || ''),
+        {
+          performedBy: req.user?.username || 'Admin',
+          ipAddress: String(req.ip || req.headers['x-forwarded-for'] || 'unknown').split(',')[0].trim(),
+          deviceInfo: String(req.headers['user-agent'] || 'unknown').slice(0, 200),
+        }
+      );
 
       return res.status(200).json({ success: true, uid });
     } catch (err: any) {
@@ -5549,6 +5645,178 @@ Sunshine Classes — *Excellence in Education* ☀️`;
     }
   });
 
+  // ============================================================================
+  // Email Activation & Verification Endpoints (MUST precede catch-all routes)
+  // ============================================================================
+  const ACTIVATION_SECRET = process.env.ACTIVATION_JWT_SECRET || JWT_SECRET;
+
+  function resolveActivationAppDomain(req: express.Request): string {
+    const raw =
+      process.env.APP_URL ||
+      process.env.PUBLIC_APP_URL ||
+      process.env.VITE_SITE_URL ||
+      `${req.protocol}://${req.get('host') || 'localhost:3000'}`;
+    return String(raw).trim().replace(/\/+$/, '');
+  }
+
+  // Helper to generate HMAC token (24h expiry)
+  function createActivationToken(uid: string, email: string): string {
+    const exp = Math.floor(Date.now() / 1000) + (24 * 3600);
+    const payloadObj = { uid: String(uid).trim(), email: String(email).trim().toLowerCase(), exp };
+    const payloadB64 = Buffer.from(JSON.stringify(payloadObj)).toString('base64url');
+    const signature = crypto
+      .createHmac('sha256', ACTIVATION_SECRET)
+      .update(payloadB64)
+      .digest('base64url');
+    return `${payloadB64}.${signature}`;
+  }
+
+  // Helper to verify HMAC token with constant-time signature check and strict payload validation
+  function verifyActivationToken(tokenStr: string): { uid: string; email: string } | null {
+    try {
+      if (typeof tokenStr !== 'string' || !tokenStr) return null;
+      const parts = tokenStr.split('.');
+      if (parts.length !== 2) return null;
+      const [payloadB64, signature] = parts;
+      if (!payloadB64 || !signature) return null;
+
+      const expectedSig = crypto
+        .createHmac('sha256', ACTIVATION_SECRET)
+        .update(payloadB64)
+        .digest('base64url');
+
+      const sigBuf = Buffer.from(signature, 'utf8');
+      const expectedBuf = Buffer.from(expectedSig, 'utf8');
+      if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+        return null;
+      }
+
+      const payloadObj = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+      if (
+        !payloadObj ||
+        typeof payloadObj.uid !== 'string' ||
+        !payloadObj.uid.trim() ||
+        !isValidEmailAddress(payloadObj.email) ||
+        typeof payloadObj.exp !== 'number' ||
+        !Number.isFinite(payloadObj.exp)
+      ) {
+        return null;
+      }
+      if (payloadObj.exp < Math.floor(Date.now() / 1000)) {
+        return null;
+      }
+      return { uid: payloadObj.uid.trim(), email: payloadObj.email.trim().toLowerCase() };
+    } catch {
+      return null;
+    }
+  }
+
+  // Endpoint 1: Generate activation token and dispatch email (Authenticated staff/admin only)
+  app.post("/api/generate-activation-link", actionLimiter, authMiddleware, roleMiddleware(ADMIN_PIPELINE_ROLES), async (req: AuthenticatedRequest, res) => {
+    try {
+      const { uid, email, name } = req.body || {};
+      if (!uid || !String(uid).trim() || !isValidEmailAddress(email)) {
+        return res.status(400).json({ error: "Valid uid and email are required" });
+      }
+
+      const normalizedEmail = email.trim().toLowerCase();
+      const token = createActivationToken(String(uid).trim(), normalizedEmail);
+      const appDomain = resolveActivationAppDomain(req);
+      const activationUrl = `${appDomain}/api/activate-account?token=${encodeURIComponent(token)}`;
+
+      // Dispatch account activation email via shared Brevo SMTP/API service when configured
+      const smtpConfigured = getSmtpStatus().configured;
+      if (!smtpConfigured) {
+        return res.json({
+          success: true,
+          emailSent: false,
+          providerConfigured: false,
+          message: "Email provider not configured; activation email was not sent.",
+        });
+      }
+
+      try {
+        const result = await EmailService.sendAccountActivationEmail({
+          to: normalizedEmail,
+          name: typeof name === 'string' ? name.trim() : undefined,
+          activationUrl,
+        });
+        return res.json({
+          success: true,
+          emailSent: true,
+          providerConfigured: true,
+          provider: result.provider,
+          messageId: result.messageId,
+          deduplicated: Boolean(result.deduplicated),
+        });
+      } catch (sendErr: any) {
+        console.warn("[Server] Activation email delivery failed:", sendErr?.message || 'unknown');
+        return res.status(502).json({
+          success: false,
+          emailSent: false,
+          providerConfigured: true,
+          code: "ACTIVATION_EMAIL_FAILED",
+          error: "Activation email could not be delivered right now. Please verify email provider settings and try again.",
+        });
+      }
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || "Failed to generate activation link" });
+    }
+  });
+
+  // Endpoint 2: Activation Verification Handler
+  app.get("/api/activate-account", async (req, res) => {
+    try {
+      const token = String(req.query.token || '');
+      if (!token) {
+        return res.status(400).send("<h1>Activation Failed</h1><p>Missing token in request.</p>");
+      }
+
+      const verified = verifyActivationToken(token);
+      if (!verified) {
+        return res.status(401).send("<h1>Activation Failed</h1><p>Activation link is invalid or expired. Please request a new verification email.</p>");
+      }
+
+      const { uid, email } = verified;
+
+      // 1. Confirm user in Supabase Auth when configured
+      if (isServerSupabaseConfigured) {
+        try {
+          const authAdmin: any = getAdminAuth();
+          if (authAdmin && typeof authAdmin.updateUser === 'function') {
+            await authAdmin.updateUser(uid, { emailVerified: true });
+          }
+        } catch (aErr: any) {
+          console.warn("[Server Activation] Auth update notice:", aErr?.message);
+        }
+
+        // 2. Update Database Profile (users table)
+        try {
+          await serverSupabase
+            .from("users")
+            .update({ is_active: true, email_verified: true, status: 'ACTIVE', active: true })
+            .eq("id", uid);
+        } catch (dbErr: any) {
+          console.warn("[Server Activation] DB update notice:", dbErr?.message);
+        }
+      }
+
+      if (memoryStore?.users && !Array.isArray(memoryStore.users) && memoryStore.users[uid]) {
+        memoryStore.users[uid].is_active = true;
+        memoryStore.users[uid].email_verified = true;
+        memoryStore.users[uid].status = 'ACTIVE';
+        memoryStore.users[uid].active = true;
+      }
+
+      // 3. Redirect user to Login with activated alert banner
+      const appDomain = resolveActivationAppDomain(req);
+      return res.redirect(`${appDomain}/login?activated=true&email=${encodeURIComponent(email)}`);
+    } catch (err: any) {
+      console.error("[Server Activation Error]:", err?.message || err);
+      res.status(500).send("<h1>Activation Error</h1><p>An unexpected error occurred during account activation.</p>");
+    }
+  });
+
   // Canonical 301 redirects for duplicate route aliases (preserve query strings)
   app.use((req, res, next) => {
     if (req.method !== "GET" && req.method !== "HEAD") return next();
@@ -5750,126 +6018,6 @@ Sunshine Classes — *Excellence in Education* ☀️`;
       console.warn("[Supabase Storage] Non-blocking bucket check:", err.message);
     }
   };
-
-  // ============================================================================
-  // Email Activation & Verification Endpoints
-  // ============================================================================
-  const ACTIVATION_SECRET = process.env.ACTIVATION_JWT_SECRET || JWT_SECRET;
-
-  // Helper to generate HMAC token
-  function createActivationToken(uid: string, email: string): string {
-    const exp = Math.floor(Date.now() / 1000) + (24 * 3600); // 24 hours
-    const payloadObj = { uid, email, exp };
-    const payloadB64 = Buffer.from(JSON.stringify(payloadObj)).toString('base64url');
-    const signature = crypto
-      .createHmac('sha256', ACTIVATION_SECRET)
-      .update(payloadB64)
-      .digest('base64url');
-    return `${payloadB64}.${signature}`;
-  }
-
-  // Helper to verify HMAC token
-  function verifyActivationToken(tokenStr: string): { uid: string; email: string } | null {
-    try {
-      const parts = tokenStr.split('.');
-      if (parts.length !== 2) return null;
-      const [payloadB64, signature] = parts;
-      const expectedSig = crypto
-        .createHmac('sha256', ACTIVATION_SECRET)
-        .update(payloadB64)
-        .digest('base64url');
-      if (signature !== expectedSig) return null;
-
-      const payloadObj = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
-      if (payloadObj.exp < Math.floor(Date.now() / 1000)) {
-        return null;
-      }
-      return { uid: payloadObj.uid, email: payloadObj.email };
-    } catch {
-      return null;
-    }
-  }
-
-  // Endpoint 1: Generate activation token and dispatch email (Authenticated staff/admin only)
-  app.post("/api/generate-activation-link", actionLimiter, authMiddleware, roleMiddleware(ADMIN_PIPELINE_ROLES), async (req: AuthenticatedRequest, res) => {
-    try {
-      const { uid, email, name } = req.body || {};
-      if (!uid || !email || !isValidEmailAddress(email)) {
-        return res.status(400).json({ error: "Valid uid and email are required" });
-      }
-
-      const token = createActivationToken(String(uid), String(email).trim());
-      const appDomain = process.env.APP_URL || process.env.VITE_SITE_URL || `${req.protocol}://${req.get('host')}`;
-      const activationUrl = `${appDomain}/api/activate-account?token=${encodeURIComponent(token)}`;
-
-      // Dispatch account activation email via shared Brevo SMTP/API service when configured
-      let emailSent = false;
-      if (getSmtpStatus().configured) {
-        try {
-          await EmailService.sendAccountActivationEmail({
-            to: String(email).trim(),
-            name,
-            activationUrl,
-          });
-          emailSent = true;
-        } catch {
-          console.warn("[Server] Activation email delivery failed.");
-        }
-      }
-
-      return res.json({
-        success: true,
-        emailSent,
-        ...(emailSent ? {} : { message: "Email provider not configured; activation email was not sent." }),
-      });
-    } catch (err: any) {
-      return res.status(500).json({ error: err.message || "Failed to generate activation link" });
-    }
-  });
-
-  // Endpoint 2: Activation Verification Handler
-  app.get("/api/activate-account", async (req, res) => {
-    try {
-      const token = String(req.query.token || '');
-      if (!token) {
-        return res.status(400).send("<h1>Activation Failed</h1><p>Missing token in request.</p>");
-      }
-
-      const verified = verifyActivationToken(token);
-      if (!verified) {
-        return res.status(401).send("<h1>Activation Failed</h1><p>Activation link is invalid or expired. Please request a new verification email.</p>");
-      }
-
-      const { uid, email } = verified;
-
-      // 1. Confirm user in Supabase Auth if serverSupabase is available
-      try {
-        const authAdmin: any = await getAdminAuth();
-        if (authAdmin && typeof authAdmin.updateUser === 'function') {
-          await authAdmin.updateUser(uid, { emailVerified: true });
-        }
-      } catch (aErr: any) {
-        console.warn("[Server Activation] Auth update notice:", aErr.message);
-      }
-
-      // 2. Update Database Profile (users table / adminDb)
-      try {
-        await serverSupabase
-          .from("users")
-          .update({ is_active: true, email_verified: true, status: 'ACTIVE', active: true })
-          .eq("id", uid);
-      } catch (dbErr: any) {
-        console.warn("[Server Activation] DB update notice:", dbErr.message);
-      }
-
-      // 3. Redirect user to Login with activated alert banner
-      const appDomain = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
-      return res.redirect(`${appDomain}/login?activated=true&email=${encodeURIComponent(email)}`);
-    } catch (err: any) {
-      console.error("[Server Activation Error]:", err);
-      res.status(500).send("<h1>Activation Error</h1><p>An unexpected error occurred during account activation.</p>");
-    }
-  });
 
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`Sunshine Classes Full-Stack Server running on http://localhost:${PORT} in ${isProduction ? 'production' : 'development'} mode`);

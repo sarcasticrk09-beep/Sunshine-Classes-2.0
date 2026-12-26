@@ -41,7 +41,7 @@
       "id": "u-founder",
       "username": "founder",
       "name": "Priyanshu Gupta (Founder)",
-      "email": "sunshineclassespihani@gmail.com",
+      "email": "sunshineclassespihani+founder@gmail.com",
       "role": "SUPER_ADMIN",
       "phone": "9999900000",
       "passwordHash": "$2b$10$C5217jF7ZRlyGT4f4SLGXepasKjgQiAYP34N7dfEEckg4IEyxL3Se",
@@ -49,13 +49,14 @@
       "active": true,
       "mustChangePassword": true,
       "forcePasswordChange": true,
-      "password_hash": "$2b$10$C5217jF7ZRlyGT4f4SLGXepasKjgQiAYP34N7dfEEckg4IEyxL3Se"
+      "password_hash": "$2b$10$C5217jF7ZRlyGT4f4SLGXepasKjgQiAYP34N7dfEEckg4IEyxL3Se",
+      "updatedAt": "2026-12-26T09:02:14.861Z"
     },
     {
       "id": "u-cofounder",
       "username": "cofounder",
       "name": "Rajeev Kumar Verma (Co-Founder)",
-      "email": "kumarvermarajeev79@gmail.com",
+      "email": "kumarvermarajeev79+cofounder@gmail.com",
       "role": "SUPER_ADMIN",
       "phone": "9999900001",
       "passwordHash": "$2b$10$PJetUeDoeD8LY9sOSPgJae3pWnFJlTwfYpxNFx1Wu14ON0Qd6Uz.O",
@@ -63,13 +64,14 @@
       "active": true,
       "mustChangePassword": true,
       "forcePasswordChange": true,
-      "password_hash": "$2b$10$PJetUeDoeD8LY9sOSPgJae3pWnFJlTwfYpxNFx1Wu14ON0Qd6Uz.O"
+      "password_hash": "$2b$10$PJetUeDoeD8LY9sOSPgJae3pWnFJlTwfYpxNFx1Wu14ON0Qd6Uz.O",
+      "updatedAt": "2026-12-26T09:02:14.861Z"
     },
     {
       "id": "u-admin",
       "username": "admin",
       "name": "Priyanshu Gupta (Founder)",
-      "email": "sunshineclassespihani@gmail.com",
+      "email": "sunshineclassespihani+admin@gmail.com",
       "role": "SUPER_ADMIN",
       "phone": "9999900000",
       "passwordHash": "$2b$10$FI6IQqN2hJU0odgTOsHRF.7Mjbt/W6BEa2wyckMvcHiP2QHb9Ac7y",
@@ -77,7 +79,8 @@
       "active": true,
       "mustChangePassword": true,
       "forcePasswordChange": true,
-      "password_hash": "$2b$10$FI6IQqN2hJU0odgTOsHRF.7Mjbt/W6BEa2wyckMvcHiP2QHb9Ac7y"
+      "password_hash": "$2b$10$FI6IQqN2hJU0odgTOsHRF.7Mjbt/W6BEa2wyckMvcHiP2QHb9Ac7y",
+      "updatedAt": "2026-12-26T09:02:14.861Z"
     },
     {
       "id": "u-reception",

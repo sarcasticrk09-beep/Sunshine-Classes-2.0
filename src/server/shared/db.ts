@@ -180,6 +180,42 @@ export function collection(dbAny: any, collectionName: string): any {
   };
 }
 
+const MISSING_TABLE_RETRY_MS = 5 * 60 * 1000;
+const missingTablesCache = new Map<string, number>();
+
+function isMissingTableError(error: any): boolean {
+  if (!error) return false;
+  const code = String(error?.code || '');
+  const msg = String(error?.message || error || '').toLowerCase();
+  return (
+    code === 'PGRST205' ||
+    code === '42P01' ||
+    msg.includes('could not find the table') ||
+    msg.includes('in the schema cache') ||
+    (msg.includes('relation') && msg.includes('does not exist'))
+  );
+}
+
+function isTableTemporarilySkipped(col: string): boolean {
+  const recordedAt = missingTablesCache.get(col);
+  if (!recordedAt) return false;
+  if (Date.now() - recordedAt > MISSING_TABLE_RETRY_MS) {
+    missingTablesCache.delete(col);
+    return false;
+  }
+  return true;
+}
+
+function markTableMissing(col: string): void {
+  if (!missingTablesCache.has(col)) {
+    console.warn(
+      `[db] Supabase table "public.${col}" is not in the schema cache (PGRST205). ` +
+        `Continuing with server memory/private store; run supabase/production_fix_permissions_and_schema.sql and reload schema cache to enable cloud sync for "${col}".`
+    );
+  }
+  missingTablesCache.set(col, Date.now());
+}
+
 export async function getDoc(docRef: any): Promise<any> {
   const ref = docRef as AdminDocRefAdapter;
   const col = ref.colName;
@@ -200,9 +236,17 @@ export async function getDoc(docRef: any): Promise<any> {
     }
   }
 
+  if (!isServerSupabaseConfigured || isTableTemporarilySkipped(col)) {
+    return new AdminDocSnapAdapter(false, null);
+  }
+
   // Attempt Supabase query
   try {
     const { data, error } = await serverSupabase.from(col).select('*').eq('id', id).maybeSingle();
+    if (error && isMissingTableError(error)) {
+      markTableMissing(col);
+      return new AdminDocSnapAdapter(false, null);
+    }
     if (!error && data) {
       if (!memoryStore[col]) memoryStore[col] = {};
       memoryStore[col][id] = data;
@@ -218,30 +262,34 @@ export async function getDoc(docRef: any): Promise<any> {
 export async function getDocs(colRefAny: any): Promise<any> {
   const col = colRefAny.colName || (colRefAny.rawRef ? colRefAny.rawRef.id : 'default');
 
-  try {
-    const { data, error } = await serverSupabase.from(col).select('*');
-    if (!error && data) {
-      if (!memoryStore[col]) memoryStore[col] = {};
-      data.forEach((item: any) => {
-        memoryStore[col][item.id] = item;
-      });
-      // Ensure all baseline seeded items in memoryStore for this collection are preserved alongside database rows
-      const mergedMap: Record<string, any> = { ...(memoryStore[col] || {}) };
-      data.forEach((item: any) => {
-        mergedMap[item.id] = item;
-      });
-      const allItems = Object.values(mergedMap);
-      return {
-        empty: allItems.length === 0,
-        docs: allItems.map((item: any) => ({
-          id: item.id,
-          data: () => item,
-          exists: () => true
-        }))
-      };
+  if (isServerSupabaseConfigured && !isTableTemporarilySkipped(col)) {
+    try {
+      const { data, error } = await serverSupabase.from(col).select('*');
+      if (error && isMissingTableError(error)) {
+        markTableMissing(col);
+      } else if (!error && data) {
+        if (!memoryStore[col]) memoryStore[col] = {};
+        data.forEach((item: any) => {
+          memoryStore[col][item.id] = item;
+        });
+        // Ensure all baseline seeded items in memoryStore for this collection are preserved alongside database rows
+        const mergedMap: Record<string, any> = { ...(memoryStore[col] || {}) };
+        data.forEach((item: any) => {
+          mergedMap[item.id] = item;
+        });
+        const allItems = Object.values(mergedMap);
+        return {
+          empty: allItems.length === 0,
+          docs: allItems.map((item: any) => ({
+            id: item.id,
+            data: () => item,
+            exists: () => true
+          }))
+        };
+      }
+    } catch (e) {
+      // Fall back to memory
     }
-  } catch (e) {
-    // Fall back to memory
   }
 
   const colItems = memoryStore[col] ? Object.values(memoryStore[col]) : [];
@@ -265,17 +313,25 @@ export async function setDoc(docRef: any, data: any, options?: { merge?: boolean
   const merged = (options && options.merge) ? { ...current, ...data, id } : { ...data, id };
   memoryStore[col][id] = merged;
 
-  if (!isServerSupabaseConfigured) {
+  if (!isServerSupabaseConfigured || isTableTemporarilySkipped(col)) {
     return;
   }
 
   try {
     const { error } = await serverSupabase.from(col).upsert(merged);
     if (error) {
-      console.warn(`[db.setDoc] Cloud write failed for ${col}/${id}:`, error.message);
+      if (isMissingTableError(error)) {
+        markTableMissing(col);
+      } else {
+        console.warn(`[db.setDoc] Cloud write failed for ${col}/${id}:`, error.message);
+      }
     }
   } catch (e: any) {
-    console.warn(`[db.setDoc] Cloud write exception for ${col}/${id}:`, e?.message || e);
+    if (isMissingTableError(e)) {
+      markTableMissing(col);
+    } else {
+      console.warn(`[db.setDoc] Cloud write exception for ${col}/${id}:`, e?.message || e);
+    }
   }
 }
 
@@ -288,17 +344,25 @@ export async function deleteDoc(docRef: any): Promise<void> {
     delete memoryStore[col][id];
   }
 
-  if (!isServerSupabaseConfigured) {
+  if (!isServerSupabaseConfigured || isTableTemporarilySkipped(col)) {
     return;
   }
 
   try {
     const { error } = await serverSupabase.from(col).delete().eq('id', id);
     if (error) {
-      console.warn(`[db.deleteDoc] Cloud delete failed for ${col}/${id}:`, error.message);
+      if (isMissingTableError(error)) {
+        markTableMissing(col);
+      } else {
+        console.warn(`[db.deleteDoc] Cloud delete failed for ${col}/${id}:`, error.message);
+      }
     }
   } catch (e: any) {
-    console.warn(`[db.deleteDoc] Cloud delete exception for ${col}/${id}:`, e?.message || e);
+    if (isMissingTableError(e)) {
+      markTableMissing(col);
+    } else {
+      console.warn(`[db.deleteDoc] Cloud delete exception for ${col}/${id}:`, e?.message || e);
+    }
   }
 }
 

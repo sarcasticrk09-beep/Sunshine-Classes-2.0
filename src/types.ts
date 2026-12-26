@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-export type UserRole = 'FOUNDER' | 'CO_FOUNDER' | 'SUPER_ADMIN' | 'ADMIN' | 'RECEPTIONIST' | 'TEACHER' | 'STUDENT';
+export type UserRole = 'FOUNDER' | 'CO_FOUNDER' | 'SUPER_ADMIN' | 'ADMIN' | 'ACCOUNTANT' | 'COUNSELLOR' | 'RECEPTIONIST' | 'TEACHER' | 'STUDENT';
 
 export interface PasswordHistoryEntry {
   changedBy: string; // e.g. "Self", or Admin username
@@ -626,6 +626,7 @@ export interface AuditLog {
   action: string;
   details: string;
   timestamp: string;
+  status?: 'SUCCESS' | 'FAILURE';
   performedBy?: string;
   ipAddress?: string;
   deviceInfo?: string;

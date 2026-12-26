@@ -667,10 +667,12 @@ export class EmailService {
       </div>
       <p style="margin:0;font-size:12px;color:#64748b;word-break:break-all;">Or open this link:<br/><a href="${safeUrl}" style="color:#1e3a8a;">${safeUrl}</a></p>
     `;
+    const linkDedupKey = crypto.createHash('sha256').update(params.activationUrl).digest('hex');
     return EmailService.sendMail({
       to: params.to,
       subject: 'Verify & Activate Your Sunshine Classes Account',
       workflow: 'ACCOUNT_ACTIVATION',
+      dedupKey: linkDedupKey,
       html: wrapBrandedLayout('Welcome to Sunshine Classes', 'Account Activation', inner, 'This activation link expires in 24 hours.'),
       text: `Hello ${params.name || 'Student'}, activate your Sunshine Classes account: ${params.activationUrl}\n\nThis link expires in 24 hours.`,
     });
@@ -691,10 +693,12 @@ export class EmailService {
       </div>
       <p style="margin:0;font-size:12px;color:#64748b;word-break:break-all;">Or copy this link into your browser:<br/><a href="${safeUrl}" style="color:#1e3a8a;">${safeUrl}</a></p>
     `;
+    const linkDedupKey = crypto.createHash('sha256').update(params.recoveryUrl).digest('hex');
     return EmailService.sendMail({
       to: params.to,
       subject: 'Reset Your Sunshine Classes Password',
       workflow: 'PASSWORD_RESET',
+      dedupKey: linkDedupKey,
       html: wrapBrandedLayout('Password Reset Request', 'Account Security', inner, 'If you did not request a password reset, you can safely ignore this email.'),
       text: `Hello ${params.name || 'User'}, reset your Sunshine Classes password here: ${params.recoveryUrl}\n\nIf you did not request this, you can safely ignore this email.`,
     });
