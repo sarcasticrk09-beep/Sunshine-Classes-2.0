@@ -4563,25 +4563,29 @@ How can I help you towards your academic success today? Feel free to ask!`;
     let tableItems: any[] = [];
 
     try {
-      const { data: settingsRow } = await serverSupabase
+      const { data: settingsRow, error: settingsErr } = await serverSupabase
         .from("settings")
         .select("data")
         .eq("id", "sync_study_materials")
         .maybeSingle();
-      if (settingsRow && (settingsRow as any).data) {
+      if (settingsErr) {
+        console.warn("[Sync Server] Cloud settings read error for sync_study_materials:", settingsErr.message);
+      } else if (settingsRow && (settingsRow as any).data) {
         const payload = (settingsRow as any).data;
         if (Array.isArray(payload.items)) jsonItems = payload.items;
         if (Array.isArray(payload.deletedIds)) {
           payload.deletedIds.forEach((id: any) => deletedSet.add(String(id)));
         }
       }
-    } catch {
-      // Cloud optional fallback
+    } catch (err: any) {
+      console.warn("[Sync Server] Cloud settings read exception for sync_study_materials:", err?.message || err);
     }
 
     try {
-      const { data: rows } = await serverSupabase.from("study_materials").select("*");
-      if (Array.isArray(rows)) {
+      const { data: rows, error: rowsErr } = await serverSupabase.from("study_materials").select("*");
+      if (rowsErr) {
+        console.warn("[Sync Server] Cloud table read error for study_materials:", rowsErr.message);
+      } else if (Array.isArray(rows)) {
         tableItems = rows.map((row: any) => ({
           id: row.id,
           materialId: row.id,
@@ -4602,8 +4606,8 @@ How can I help you towards your academic success today? Feel free to ask!`;
           updatedAt: row.created_at || new Date().toISOString()
         }));
       }
-    } catch {
-      // Cloud optional fallback
+    } catch (err: any) {
+      console.warn("[Sync Server] Cloud table read exception for study_materials:", err?.message || err);
     }
 
     return {

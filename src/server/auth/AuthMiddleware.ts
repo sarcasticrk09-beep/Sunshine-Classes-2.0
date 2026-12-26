@@ -1,10 +1,31 @@
 import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { serverSupabase, isServerSupabaseConfigured } from '../shared/db';
 
+function resolveFallbackSecret(): string {
+  if (process.env.NODE_ENV === 'production') {
+    return crypto.randomBytes(32).toString('hex');
+  }
+  const secretPath = path.join(process.cwd(), 'data_private', '.runtime_jwt_secret');
+  try {
+    if (fs.existsSync(secretPath)) {
+      const existing = fs.readFileSync(secretPath, 'utf8').trim();
+      if (existing.length >= 32) return existing;
+    }
+    const generated = crypto.randomBytes(32).toString('hex');
+    fs.mkdirSync(path.dirname(secretPath), { recursive: true });
+    fs.writeFileSync(secretPath, generated, { mode: 0o600 });
+    return generated;
+  } catch {
+    return crypto.randomBytes(32).toString('hex');
+  }
+}
+
 // Runtime-generated fallback secret when env vars are unset (never hardcoded)
-const EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
+const EPHEMERAL_SECRET = resolveFallbackSecret();
 export const JWT_SECRET =
   process.env.JWT_SECRET ||
   process.env.SUPABASE_JWT_SECRET ||

@@ -464,6 +464,14 @@ CREATE POLICY "audit_logs_insert_policy" ON public.audit_logs
     AND user_id::text = auth.uid()::text
   );
 
+-- Allow everyone (public visitors, students, teachers, admins) read-only access
+-- strictly to the study materials catalog row (never any other private settings row).
+GRANT SELECT ON TABLE public.settings TO anon, authenticated;
+DROP POLICY IF EXISTS "settings_public_study_materials_read" ON public.settings;
+CREATE POLICY "settings_public_study_materials_read" ON public.settings
+  FOR SELECT TO anon, authenticated
+  USING (id = 'sync_study_materials');
+
 COMMIT;
 
 -- Reload PostgREST schema cache

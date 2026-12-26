@@ -452,6 +452,15 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
         if (event === 'SIGNED_OUT') {
           setIsPasswordRecovery(false);
+          try {
+            const check = await fetch('/api/auth/me', { method: 'GET', credentials: 'include' });
+            if (check.ok) {
+              setLoading(false);
+              return;
+            }
+          } catch {
+            // Proceed to clear state if server session cannot be verified
+          }
           clearClientAuthState();
           setLoading(false);
           return;
