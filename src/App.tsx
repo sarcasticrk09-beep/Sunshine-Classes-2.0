@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
+import { BrandedLoadingFallback } from './components/common/BrandedLoadingFallback';
 import {
   UserRole,
   User,
@@ -4265,7 +4266,7 @@ Sunshine Classes`;
                       batches={batches}
                     />
                   ) : (
-                    <div className="p-8 text-center text-xs text-slate-500 font-bold">Loading Student Context Profile...</div>
+                    <BrandedLoadingFallback id="loading-student-context" label="Loading student portal..." />
                   )}
                 </div>
               )
@@ -4304,7 +4305,7 @@ Sunshine Classes`;
                       subConfig={subConfig}
                     />
                   ) : (
-                    <div className="p-8 text-center text-xs text-slate-500 font-bold">Loading Teacher Context Profile...</div>
+                    <BrandedLoadingFallback id="loading-teacher-context" label="Loading teacher portal..." />
                   )}
                 </div>
               )

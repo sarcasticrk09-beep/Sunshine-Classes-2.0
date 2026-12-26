@@ -277,19 +277,63 @@
         }
       })();
     </script>
+    <!-- Immediate Theme & Pre-Hydration Boot Shell Styling -->
+    <script id="initial-theme-boot">
+      (function() {
+        try {
+          var saved = localStorage.getItem('sunshine_theme');
+          var isDark = saved === 'dark' || (saved !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (isDark) {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <style id="ssr-boot-styles">
+      html:has(#ssr-boot-shell), body:has(#ssr-boot-shell) { margin: 0; padding: 0; background: #f8fafc; color: #0f172a; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+      html.dark:has(#ssr-boot-shell), html.dark body:has(#ssr-boot-shell) { background: #0b1120; color: #f1f5f9; }
+      #ssr-boot-shell, #ssr-noscript-shell { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px 20px; box-sizing: border-box; text-align: center; background: #f8fafc; color: #0f172a; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+      html.dark #ssr-boot-shell, html.dark #ssr-noscript-shell { background: #0b1120; color: #f1f5f9; }
+      .ssr-logo-wrap { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+      .ssr-logo-img { width: 38px; height: 38px; border-radius: 10px; object-fit: contain; }
+      .ssr-brand-name { font-size: 1.05rem; font-weight: 800; letter-spacing: -0.01em; color: #0f172a; }
+      html.dark .ssr-brand-name { color: #f8fafc; }
+      .ssr-progress-track { width: 160px; height: 3px; border-radius: 999px; background: rgba(15, 23, 42, 0.1); overflow: hidden; margin: 0 auto 24px; }
+      html.dark .ssr-progress-track { background: rgba(248, 250, 252, 0.14); }
+      .ssr-progress-bar { width: 45%; height: 100%; border-radius: 999px; background: #f59e0b; animation: ssr-slide 1.1s ease-in-out infinite; }
+      @keyframes ssr-slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
+      .ssr-title { font-size: 1.25rem; font-weight: 700; line-height: 1.35; margin: 0 0 8px; max-width: 640px; color: #0f172a; }
+      html.dark .ssr-title { color: #f1f5f9; }
+      .ssr-summary { font-size: 0.9rem; line-height: 1.55; margin: 0 0 18px; max-width: 600px; color: #64748b; }
+      html.dark .ssr-summary { color: #94a3b8; }
+      .ssr-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; max-width: 680px; }
+      .ssr-link { font-size: 0.8rem; font-weight: 500; color: #475569; text-decoration: none; }
+      .ssr-link:hover { color: #d97706; }
+      html.dark .ssr-link { color: #94a3b8; }
+      html.dark .ssr-link:hover { color: #fbbf24; }
+    </style>
   </head>
   <body>
     <div id="root">
-      <main style="max-width:960px;margin:0 auto;padding:24px 16px;font-family:system-ui,-apple-system,sans-serif;color:#0f172a;line-height:1.5;">
-        <h1 style="font-size:1.75rem;font-weight:800;margin:0 0 12px;">Coaching Classes in Pihani, Hardoi for Classes 1 to 10</h1>
-        <p style="margin:0 0 16px;color:#334155;">Sunshine Classes provides offline CBSE and UP Board coaching in Mohalla Mishrana, opposite Subhash Park, Pihani, Hardoi, Uttar Pradesh 241406. Phone: +91 8707738284 | WhatsApp: +91 9161586254.</p>
+      <main id="ssr-boot-shell">
+        <div class="ssr-logo-wrap">
+          <img class="ssr-logo-img" src="/logo.png" alt="Sunshine Classes" />
+          <span class="ssr-brand-name">Sunshine Classes</span>
+        </div>
+        <div class="ssr-progress-track" aria-hidden="true"><div class="ssr-progress-bar"></div></div>
+        <h1 class="ssr-title">Coaching Classes in Pihani, Hardoi for Classes 1 to 10</h1>
+        <p class="ssr-summary">Sunshine Classes provides offline CBSE and UP Board coaching in Mohalla Mishrana, opposite Subhash Park, Pihani, Hardoi, Uttar Pradesh 241406.</p>
       </main>
     </div>
     <noscript>
-      <div style="padding: 20px; font-family: sans-serif; text-align: center;">
-        <h2>Sunshine Classes - Coaching Institute in Hardoi District & Pihani</h2>
-        <p>Expert tuitions for Classes 1 to 10 across Hardoi district with offline coaching and digital ERP. Please enable JavaScript to access full student portal and online admissions.</p>
-        <p>Address: Mohalla Mishrana, Opp. Subhash Park, Pihani, Hardoi, UP 241406 | Contact: +91 8707738284</p>
+      <div id="ssr-noscript-shell">
+        <div class="ssr-logo-wrap">
+          <img class="ssr-logo-img" src="/logo.png" alt="Sunshine Classes" />
+          <span class="ssr-brand-name">Sunshine Classes</span>
+        </div>
+        <h2 class="ssr-title">Coaching Institute in Hardoi District &amp; Pihani</h2>
+        <p class="ssr-summary">Expert tuitions for Classes 1 to 10 across Hardoi district with offline coaching and digital ERP. Please enable JavaScript to access the full student portal, study materials, and online admissions.</p>
+        <p class="ssr-summary">Mohalla Mishrana, Opp. Subhash Park, Pihani, Hardoi, UP 241406 · +91 8707738284</p>
       </div>
     </noscript>
     <script type="module" src="/src/main.tsx"></script>

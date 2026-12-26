@@ -38,6 +38,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Course, BlogPost, Testimonial, Topper, StudyMaterial, GalleryItem, Admission, Student, FounderMember, InstituteStrength, SubscriptionConfig, Teacher } from '../types';
+import { BrandedLoadingFallback } from './common/BrandedLoadingFallback';
 import { LeadershipSection } from './landing/LeadershipSection';
 import SunshineLogo from './SunshineLogo';
 import { CloudinaryUpload } from './CloudinaryUpload';
@@ -589,7 +590,7 @@ export default function LandingPage({
 
         {/* DEDICATED FACULTY & MENTORS PAGE */}
         {activeSection === 'faculty' && (
-          <React.Suspense fallback={<div className="py-20 text-center text-sm font-medium text-slate-500 dark:text-slate-400">Loading faculty directory...</div>}>
+          <React.Suspense fallback={<BrandedLoadingFallback id="loading-faculty" label="Loading faculty directory..." />}>
             <FacultyPage
               teachers={teachers}
               founders={founders}
@@ -671,7 +672,7 @@ export default function LandingPage({
 
           if (currentCourse) {
             return (
-              <React.Suspense fallback={<div className="py-20 text-center text-sm font-medium text-slate-500 dark:text-slate-400">Loading course details...</div>}>
+              <React.Suspense fallback={<BrandedLoadingFallback id="loading-course-detail" label="Loading course details..." />}>
                 <CourseDetailPage
                   isLoading={isCourseNavLoading}
                   course={currentCourse}
@@ -693,7 +694,7 @@ export default function LandingPage({
           }
 
           return (
-            <React.Suspense fallback={<div className="py-20 text-center text-sm font-medium text-slate-500 dark:text-slate-400">Loading courses...</div>}>
+            <React.Suspense fallback={<BrandedLoadingFallback id="loading-courses" label="Loading courses..." />}>
               <CourseDirectoryPage
                 isLoading={isCourseNavLoading}
                 onExploreCourse={(slug) => navigate(`/courses/${slug}`)}
@@ -716,7 +717,7 @@ export default function LandingPage({
 
         {/* VIEW 4: ONLINE ADMISSIONS FORM */}
         {activeSection === 'admissions' && (
-          <React.Suspense fallback={<div className="py-20 text-center text-sm font-medium text-slate-500 dark:text-slate-400">Loading admission form...</div>}>
+          <React.Suspense fallback={<BrandedLoadingFallback id="loading-admissions" label="Loading admission form..." />}>
             <AdmissionsPage
               admName={admName}
               setAdmName={setAdmName}
@@ -767,7 +768,7 @@ export default function LandingPage({
 
         {/* VIEW 5: UNIFIED RESULTS & ACADEMIC HONOR ROLL PAGE */}
         {activeSection === 'results' && (
-          <React.Suspense fallback={<div className="py-20 text-center text-sm font-medium text-slate-500 dark:text-slate-400">Loading board results...</div>}>
+          <React.Suspense fallback={<BrandedLoadingFallback id="loading-results" label="Loading board results..." />}>
             <ResultsPage
               toppers={toppers}
               testimonials={testimonials}
@@ -785,9 +786,7 @@ export default function LandingPage({
           <div className="animate-fade-in -mx-4 -my-12">
             <React.Suspense
               fallback={
-                <div className="py-20 text-center text-sm font-medium text-slate-500 dark:text-slate-400">
-                  Loading study resources...
-                </div>
+                <BrandedLoadingFallback id="loading-study-resources" label="Loading study resources..." />
               }
             >
               <PublicStudyMaterialPage

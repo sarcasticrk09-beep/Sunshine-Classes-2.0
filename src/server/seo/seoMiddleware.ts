@@ -653,23 +653,28 @@ export function injectSeoIntoHtml(
     html = html.replace('</head>', () => `${breadcrumbScript}\n  </head>`);
   }
 
-  // Inject clean, visible semantic initial HTML inside #root (replaced on React mount)
+  // Inject clean, branded semantic initial HTML inside #root (replaced on React mount)
   const navLinksHtml = (meta.links || [])
     .slice(0, 12)
     .map(
       (link) =>
-        `<a href="${escapeHtml(link.href)}" style="margin-right:12px;color:#b45309;text-decoration:underline;">${escapeHtml(link.label)}</a>`
+        `<a class="ssr-link" href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a>`
     )
     .join('');
 
-  const ssrContent = `<main style="max-width:960px;margin:0 auto;padding:24px 16px;font-family:system-ui,-apple-system,sans-serif;color:#0f172a;line-height:1.5;">
-        <h1 style="font-size:1.75rem;font-weight:800;margin:0 0 12px;">${escapeHtml(meta.h1)}</h1>
-        <p style="margin:0 0 16px;color:#334155;">${escapeHtml(meta.summary)}</p>
-        ${navLinksHtml ? `<nav aria-label="Related links" style="margin-top:12px;">${navLinksHtml}</nav>` : ''}
+  const ssrContent = `<main id="ssr-boot-shell">
+        <div class="ssr-logo-wrap">
+          <img class="ssr-logo-img" src="/logo.png" alt="Sunshine Classes" />
+          <span class="ssr-brand-name">Sunshine Classes</span>
+        </div>
+        <div class="ssr-progress-track" aria-hidden="true"><div class="ssr-progress-bar"></div></div>
+        <h1 class="ssr-title">${escapeHtml(meta.h1)}</h1>
+        <p class="ssr-summary">${escapeHtml(meta.summary)}</p>
+        ${navLinksHtml ? `<nav class="ssr-links" aria-label="Related links">${navLinksHtml}</nav>` : ''}
       </main>`;
 
   html = html.replace(
-    /<div id="root">[\s\S]*?<\/div>/i,
+    /<div id="root">[\s\S]*?<\/main>\s*<\/div>/i,
     () => `<div id="root">\n      ${ssrContent}\n    </div>`
   );
 
