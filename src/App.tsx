@@ -4050,7 +4050,7 @@ Sunshine Classes`;
       <AnimatedAnnouncementBanner
         id="banner-gmp-quota-exceeded"
         role="alert"
-        isVisible={gmpQuotaExceeded}
+        isVisible={false && gmpQuotaExceeded}
         wrapperClassName="sticky top-0 z-50"
         className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center shadow-sm flex items-center justify-center gap-3"
       >

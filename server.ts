@@ -4712,9 +4712,16 @@ How can I help you towards your academic success today? Feel free to ask!`;
     deletedIds: string[],
     changedDoc?: any,
     deletedDocIds?: string[]
-  ): Promise<void> => {
+  ): Promise<{ cloudSynced: boolean; cloudError?: string }> => {
+    let cloudSynced = false;
+    let cloudError: string | undefined;
+
+    if (!isServerSupabaseConfigured) {
+      return { cloudSynced: false, cloudError: "Supabase is not configured on this server." };
+    }
+
     try {
-      await serverSupabase.from("settings").upsert({
+      const { error: upsertErr } = await serverSupabase.from("settings").upsert({
         id: "sync_study_materials",
         data: {
           items,
@@ -4723,13 +4730,20 @@ How can I help you towards your academic success today? Feel free to ask!`;
         },
         updated_at: new Date().toISOString()
       });
-    } catch (err) {
-      console.warn("[Sync Server] Cloud JSONB persist notice for study_materials:", (err as any)?.message || err);
+      if (upsertErr) {
+        cloudError = upsertErr.message;
+        console.warn("[Sync Server] Cloud JSONB persist error for study_materials:", upsertErr.message);
+      } else {
+        cloudSynced = true;
+      }
+    } catch (err: any) {
+      cloudError = err?.message || String(err);
+      console.warn("[Sync Server] Cloud JSONB persist notice for study_materials:", cloudError);
     }
 
     if (changedDoc && isUuidString(changedDoc.id)) {
       try {
-        await serverSupabase.from("study_materials").upsert({
+        const { error: rowErr } = await serverSupabase.from("study_materials").upsert({
           id: changedDoc.id,
           title: changedDoc.title || "Untitled Resource",
           class_name: changedDoc.class || changedDoc.className || "Class 10",
@@ -4742,6 +4756,9 @@ How can I help you towards your academic success today? Feel free to ask!`;
           download_count: Number(changedDoc.downloadCount ?? 0),
           created_at: changedDoc.createdAt || new Date().toISOString()
         });
+        if (rowErr) {
+          console.warn("[Sync Server] Cloud table upsert error for study_materials:", rowErr.message);
+        }
       } catch {
         // Non-blocking fallback
       }
@@ -4757,7 +4774,242 @@ How can I help you towards your academic success today? Feel free to ask!`;
         }
       }
     }
+
+    return { cloudSynced, ...(cloudError ? { cloudError } : {}) };
   };
+
+  // Safe, non-destructive admin endpoint: scans Supabase Storage bucket and restores only missing study-material entries
+  app.post(
+    "/api/admin/study-materials/reconcile-storage",
+    authMiddleware,
+    roleMiddleware(ADMIN_ONLY_ROLES),
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        if (!isServerSupabaseConfigured) {
+          return res.status(503).json({
+            success: false,
+            error: "Supabase is not configured on this server."
+          });
+        }
+
+        const bucket = String(req.body?.bucket || "sunshine-media")
+          .trim()
+          .replace(/[^a-zA-Z0-9_-]/g, "") || "sunshine-media";
+        const rootFolder = String(req.body?.folder ?? "study-materials")
+          .trim()
+          .replace(/^\/+|\/+$/g, "")
+          .replace(/[^a-zA-Z0-9/_-]/g, "");
+
+        const allowedExts = new Set(["pdf", "doc", "docx", "ppt", "pptx", "xls", "xlsx", "png", "jpg", "jpeg", "webp"]);
+        const discoveredFiles: Array<{ path: string; name: string; sizeBytes: number; createdAt: string }> = [];
+
+        const walkFolder = async (folderPath: string, depth: number): Promise<void> => {
+          if (depth > 3) return;
+          const { data: entries, error } = await serverSupabase.storage
+            .from(bucket)
+            .list(folderPath, { limit: 1000, sortBy: { column: "name", order: "asc" } });
+          if (error) {
+            throw new Error(`Storage list failed for "${bucket}/${folderPath}": ${error.message}`);
+          }
+          if (!Array.isArray(entries)) return;
+
+          for (const entry of entries) {
+            if (!entry?.name || entry.name === ".emptyFolderPlaceholder" || entry.name.startsWith(".")) {
+              continue;
+            }
+            const fullPath = folderPath ? `${folderPath}/${entry.name}` : entry.name;
+            // In Supabase Storage list(), folders typically have id === null and metadata === null
+            if (!entry.id && !entry.metadata) {
+              await walkFolder(fullPath, depth + 1);
+              continue;
+            }
+            const ext = entry.name.split(".").pop()?.toLowerCase() || "";
+            if (!allowedExts.has(ext)) continue;
+            discoveredFiles.push({
+              path: fullPath,
+              name: entry.name,
+              sizeBytes: Number((entry.metadata as any)?.size || 0),
+              createdAt: String(entry.created_at || entry.updated_at || new Date().toISOString())
+            });
+          }
+        };
+
+        await walkFolder(rootFolder, 0);
+
+        const inferClass = (text: string): string => {
+          const lower = text.toLowerCase();
+          if (/\b(class[\s_-]*12|xii)\b/i.test(lower)) return "Class 12";
+          if (/\b(class[\s_-]*11|xi)\b/i.test(lower)) return "Class 11";
+          if (/\b(class[\s_-]*10|x)\b/i.test(lower)) return "Class 10";
+          if (/\b(class[\s_-]*9|ix)\b/i.test(lower)) return "Class 9";
+          if (/\b(class[\s_-]*8|viii)\b/i.test(lower)) return "Class 8";
+          if (/\b(class[\s_-]*7|vii)\b/i.test(lower)) return "Class 7";
+          if (/\b(class[\s_-]*6|vi)\b/i.test(lower)) return "Class 6";
+          return "Class 10";
+        };
+
+        const inferSubject = (text: string): string => {
+          const lower = text.toLowerCase();
+          if (/math/.test(lower)) return "Mathematics";
+          if (/social|sst|history|geography|civics|pol[\s_-]*sci|hist[\s_-]|geo[\s_-]/.test(lower)) return "Social Science";
+          if (/physics/.test(lower)) return "Physics";
+          if (/chem/.test(lower)) return "Chemistry";
+          if (/bio/.test(lower)) return "Biology";
+          if (/science|sci/.test(lower)) return "Science";
+          if (/english|eng/.test(lower)) return "English";
+          if (/hindi/.test(lower)) return "Hindi";
+          if (/computer|dbms|coding|python|sql|\bit\b/.test(lower)) return "Computer Science";
+          if (/econ/.test(lower)) return "Economics";
+          if (/account/.test(lower)) return "Accountancy";
+          if (/business/.test(lower)) return "Business Studies";
+          return "General";
+        };
+
+        const inferMaterialType = (text: string): { materialType: string; category: string } => {
+          const lower = text.toLowerCase();
+          if (/sample|sqp|paper|pyq/.test(lower)) return { materialType: "SAMPLE_PAPER", category: "QUESTION_PAPER" };
+          if (/imp|question|q[\s_-]*a|mcq|bank/.test(lower)) return { materialType: "QUESTION_BANK", category: "QUESTION_PAPER" };
+          if (/formula|cheat/.test(lower)) return { materialType: "FORMULA_SHEET", category: "NOTES" };
+          if (/worksheet|practice|assign/.test(lower)) return { materialType: "WORKSHEET", category: "NOTES" };
+          if (/syllabus/.test(lower)) return { materialType: "SYLLABUS", category: "NOTES" };
+          return { materialType: "NOTES", category: "NOTES" };
+        };
+
+        const cleanTitleFromFilename = (filename: string): string => {
+          const withoutExt = filename.replace(/\.[^.]+$/, "");
+          const withoutTimestamp = withoutExt.replace(/^\d{10,15}[_-]+/, "");
+          const spaced = withoutTimestamp.replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+          return spaced || filename;
+        };
+
+        const formatBytes = (bytes: number): string => {
+          if (!bytes || bytes <= 0) return "PDF Document";
+          if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+          return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+        };
+
+        const store = readSyncCollection("study_materials");
+        const cloud = await loadCloudStudyMaterials();
+        const diskDeleted: string[] = Array.isArray((store as any).deletedIds)
+          ? (store as any).deletedIds.map((v: any) => String(v))
+          : [];
+        const deletedSet = new Set<string>([...diskDeleted, ...cloud.deletedIds]);
+        const currentItems = mergeMaterialListsServer([SEED_STUDY_MATERIALS, store.items, cloud.items], new Set());
+
+        const existingUrls = new Set<string>();
+        const existingFilenames = new Set<string>();
+        for (const item of currentItems) {
+          const u = String(item?.fileUrl || item?.file || "").trim().toLowerCase();
+          if (u) {
+            existingUrls.add(u);
+            try {
+              const tail = decodeURIComponent(u.split("/").pop() || "").split("?")[0];
+              if (tail) existingFilenames.add(tail);
+            } catch {
+              const tail = (u.split("/").pop() || "").split("?")[0];
+              if (tail) existingFilenames.add(tail);
+            }
+          }
+        }
+
+        const restoredItems: any[] = [];
+        for (const file of discoveredFiles) {
+          const { data: pub } = serverSupabase.storage.from(bucket).getPublicUrl(file.path);
+          const publicUrl = String(pub?.publicUrl || "").trim();
+          if (!publicUrl) continue;
+
+          const urlKey = publicUrl.toLowerCase();
+          const nameKey = file.name.toLowerCase();
+          if (existingUrls.has(urlKey) || existingFilenames.has(nameKey)) {
+            continue;
+          }
+
+          const title = cleanTitleFromFilename(file.name);
+          const className = inferClass(file.path);
+          const subject = inferSubject(file.path);
+          const { materialType, category } = inferMaterialType(file.path);
+          const hash = crypto.createHash("sha256").update(file.path).digest("hex").slice(0, 12);
+          const id = `storage-${hash}`;
+          const ext = (file.name.split(".").pop() || "pdf").toUpperCase();
+          const nowIso = new Date().toISOString();
+
+          restoredItems.push({
+            id,
+            materialId: id,
+            title,
+            slug: title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || id,
+            description: `Restored from Supabase Storage (${file.name}).`,
+            desc: `Restored from Supabase Storage (${file.name}).`,
+            class: className,
+            className,
+            subject,
+            materialType,
+            category,
+            file: publicUrl,
+            fileUrl: publicUrl,
+            fileFormat: ext,
+            size: formatBytes(file.sizeBytes),
+            isPublic: true,
+            isFeatured: false,
+            status: "PUBLISHED",
+            downloadCount: 0,
+            viewCount: 0,
+            createdBy: "Storage Recovery",
+            uploadedBy: "Storage Recovery",
+            createdAt: file.createdAt,
+            updatedAt: nowIso,
+            date: file.createdAt.slice(0, 10)
+          });
+          deletedSet.delete(id);
+          existingUrls.add(urlKey);
+          existingFilenames.add(nameKey);
+        }
+
+        let cloudSyncResult: { cloudSynced: boolean; cloudError?: string } = { cloudSynced: true };
+        if (restoredItems.length > 0) {
+          const merged = mergeMaterialListsServer([SEED_STUDY_MATERIALS, store.items, cloud.items, restoredItems], deletedSet);
+          const nextStore = {
+            initialized: true,
+            items: merged,
+            deletedIds: Array.from(deletedSet)
+          };
+          writeSyncCollection("study_materials", nextStore as any);
+          cloudSyncResult = await persistCloudStudyMaterials(merged, nextStore.deletedIds);
+          void AuditLogger.log(
+            "STUDY_MATERIALS_STORAGE_RECONCILED",
+            String(req.user?.username || "admin"),
+            `Scanned ${bucket}/${rootFolder || "(root)"}; restored ${restoredItems.length} missing file(s) of ${discoveredFiles.length} found.`,
+            "SUCCESS",
+            String(req.user?.uid || req.user?.username || "admin")
+          );
+        }
+
+        return res.status(200).json({
+          success: true,
+          bucket,
+          folder: rootFolder,
+          scannedCount: discoveredFiles.length,
+          restoredCount: restoredItems.length,
+          alreadyCatalogedCount: discoveredFiles.length - restoredItems.length,
+          cloudSynced: cloudSyncResult.cloudSynced,
+          ...(cloudSyncResult.cloudError ? { cloudError: cloudSyncResult.cloudError } : {}),
+          restoredItems: restoredItems.map((i) => ({ id: i.id, title: i.title, subject: i.subject, class: i.class })),
+          message:
+            restoredItems.length > 0
+              ? cloudSyncResult.cloudSynced
+                ? `Restored ${restoredItems.length} missing file(s) from Supabase Storage and synced to cloud.`
+                : `Restored ${restoredItems.length} missing file(s) locally, but cloud sync failed: ${cloudSyncResult.cloudError || "unknown error"}.`
+              : `All ${discoveredFiles.length} Storage file(s) are already in the catalog.`
+        });
+      } catch (err: any) {
+        console.error("[Storage Reconcile Error]:", err?.message || err);
+        return res.status(502).json({
+          success: false,
+          error: err?.message || "Failed to scan Supabase Storage."
+        });
+      }
+    }
+  );
 
   app.get("/api/sync/:collection", async (req: AuthenticatedRequest, res, next) => {
     const col = String(req.params.collection || '').trim();
@@ -4845,8 +5097,14 @@ How can I help you towards your academic success today? Feel free to ask!`;
             deletedIds: Array.from(deletedSet)
           };
           writeSyncCollection(col, nextStore as any);
-          persistCloudStudyMaterials(merged, nextStore.deletedIds).catch(() => {});
-          return res.json({ success: true, count: merged.length, data: merged });
+          const cloudRes = await persistCloudStudyMaterials(merged, nextStore.deletedIds);
+          return res.json({
+            success: true,
+            count: merged.length,
+            cloudSynced: cloudRes.cloudSynced,
+            ...(cloudRes.cloudError ? { cloudError: cloudRes.cloudError } : {}),
+            data: merged
+          });
         }
 
         store.initialized = true;

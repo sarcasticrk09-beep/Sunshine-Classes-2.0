@@ -15,6 +15,7 @@ import {
 } from '../services/studyMaterialService';
 import { SyncService } from '../services/SyncService';
 import { SEED_STUDY_MATERIALS } from '../data';
+import { getCachedIdToken } from '../lib/supabase';
 import { safeSetItem } from '../utils/safeLocalStorage';
 import {
   StudyMaterialUploadModal,
@@ -173,6 +174,13 @@ export const StudyMaterialCMS: React.FC<StudyMaterialCMSProps> = ({ currentUser,
     };
   }, []);
 
+  const [reconcilingStorage, setReconcilingStorage] = useState(false);
+  const [syncingBrowserToCloud, setSyncingBrowserToCloud] = useState(false);
+  const [reconcileStatus, setReconcileStatus] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+
   const loadMaterials = async () => {
     setLoading(true);
     try {
@@ -182,6 +190,128 @@ export const StudyMaterialCMS: React.FC<StudyMaterialCMSProps> = ({ currentUser,
       console.error('Error loading materials:', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleReconcileStorage = async () => {
+    setReconcilingStorage(true);
+    setReconcileStatus(null);
+    try {
+      const token = getCachedIdToken();
+      const res = await fetch('/api/admin/study-materials/reconcile-storage', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        credentials: 'include',
+        body: JSON.stringify({ bucket: 'sunshine-media', folder: 'study-materials' })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        setReconcileStatus({
+          type: 'error',
+          message: data?.error || 'Could not scan Supabase Storage right now.'
+        });
+        return;
+      }
+      setReconcileStatus({
+        type: 'success',
+        message:
+          data.message ||
+          `Scanned ${data.scannedCount ?? 0} file(s); restored ${data.restoredCount ?? 0} missing file(s).`
+      });
+      if (data.restoredCount > 0) {
+        onAuditLog?.('STUDY_MATERIALS_STORAGE_RECONCILED', data.message || `Restored ${data.restoredCount} files`);
+        await loadMaterials();
+      }
+    } catch (err: any) {
+      setReconcileStatus({
+        type: 'error',
+        message: err?.message || 'Network error while scanning Supabase Storage.'
+      });
+    } finally {
+      setReconcilingStorage(false);
+    }
+  };
+
+  const handleSyncBrowserToCloud = async () => {
+    setSyncingBrowserToCloud(true);
+    setReconcileStatus(null);
+    try {
+      let storedList: StudyMaterial[] = [];
+      if (typeof window !== 'undefined') {
+        try {
+          const raw = localStorage.getItem('sunshine_study_materials');
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) storedList = parsed;
+          }
+        } catch {
+          // Ignore malformed cache
+        }
+      }
+
+      const byId = new Map<string, StudyMaterial>();
+      for (const item of [...storedList, ...materials]) {
+        if (!item || typeof item !== 'object') continue;
+        if (item.fileUrl?.includes('dummy.pdf')) continue;
+        const id = String(item.id || item.materialId || '').trim();
+        if (!id) continue;
+        if (!byId.has(id)) {
+          byId.set(id, item);
+        } else {
+          byId.set(id, { ...byId.get(id)!, ...item });
+        }
+      }
+      const combined = Array.from(byId.values());
+      if (combined.length === 0) {
+        setReconcileStatus({
+          type: 'error',
+          message: 'No study materials found in this browser to sync.'
+        });
+        return;
+      }
+
+      const token = getCachedIdToken();
+      const res = await fetch('/api/sync/study_materials', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        credentials: 'include',
+        body: JSON.stringify({ items: combined })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        setReconcileStatus({
+          type: 'error',
+          message: data?.error || 'Could not sync browser catalog to cloud.'
+        });
+        return;
+      }
+
+      if (data.cloudSynced === false) {
+        setReconcileStatus({
+          type: 'error',
+          message: `Saved ${data.count ?? combined.length} items to server, but Supabase cloud sync failed: ${data.cloudError || 'unknown error'}.`
+        });
+      } else {
+        setReconcileStatus({
+          type: 'success',
+          message: `Synced ${data.count ?? combined.length} study material(s) from this browser to Supabase cloud.`
+        });
+        onAuditLog?.('STUDY_MATERIALS_CLOUD_SYNCED', `Synced ${data.count ?? combined.length} study material(s) from browser to Supabase cloud.`);
+      }
+      await loadMaterials();
+    } catch (err: any) {
+      setReconcileStatus({
+        type: 'error',
+        message: err?.message || 'Network error while syncing browser catalog to cloud.'
+      });
+    } finally {
+      setSyncingBrowserToCloud(false);
     }
   };
 
@@ -445,6 +575,31 @@ export const StudyMaterialCMS: React.FC<StudyMaterialCMSProps> = ({ currentUser,
             <ExternalLink size={14} className="opacity-60" />
           </a>
 
+          {isSuperAdminOrAdmin && (
+            <>
+              <button
+                type="button"
+                onClick={handleSyncBrowserToCloud}
+                disabled={syncingBrowserToCloud}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-200 font-semibold text-sm transition-all disabled:opacity-60 cursor-pointer"
+                id="btn-sync-browser-materials-cloud"
+              >
+                <RefreshCw size={16} className={syncingBrowserToCloud ? 'animate-spin' : ''} />
+                {syncingBrowserToCloud ? 'Syncing...' : 'Sync Browser to Cloud'}
+              </button>
+              <button
+                type="button"
+                onClick={handleReconcileStorage}
+                disabled={reconcilingStorage}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-700 dark:text-indigo-200 font-semibold text-sm transition-all disabled:opacity-60 cursor-pointer"
+                id="btn-reconcile-storage-materials"
+              >
+                <RefreshCw size={16} className={reconcilingStorage ? 'animate-spin' : ''} />
+                {reconcilingStorage ? 'Scanning...' : 'Scan Storage'}
+              </button>
+            </>
+          )}
+
           {canUpload ? (
             <button
               onClick={handleOpenAddForm}
@@ -463,7 +618,28 @@ export const StudyMaterialCMS: React.FC<StudyMaterialCMSProps> = ({ currentUser,
         </div>
       </div>
 
-
+      {reconcileStatus && (
+        <div
+          id="storage-reconcile-status"
+          role="status"
+          className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl text-sm border ${
+            reconcileStatus.type === 'success'
+              ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-200'
+              : 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-200'
+          }`}
+        >
+          <span>{reconcileStatus.message}</span>
+          <button
+            id="btn-dismiss-reconcile-status"
+            type="button"
+            onClick={() => setReconcileStatus(null)}
+            className="text-current opacity-70 hover:opacity-100 p-1 rounded cursor-pointer"
+            aria-label="Dismiss storage scan notice"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
       {/* CMS TAXONOMY TREE TABS */}
       <div className="bg-white dark:bg-slate-900 p-3 rounded-2xl shadow-xs border border-slate-200 dark:border-slate-800">

@@ -228,8 +228,28 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
             );
             return;
           }
+          if (meRes.status === 401 && active) {
+            const msg =
+              meData?.error ||
+              'Your sign-in session is invalid or expired. Please sign in again.';
+            try {
+              await supabase.auth.signOut();
+            } catch {
+              // Ignore
+            }
+            clearClientAuthState();
+            setAuthError(msg);
+            return;
+          }
         } catch {
-          // Fall through to direct Supabase / seed lookup
+          // Network outage — fail closed with a clear error instead of granting unverified seed access
+          if (active) {
+            clearClientAuthState();
+            setAuthError(
+              'Unable to verify your sign-in session with the server right now. Please try again.'
+            );
+          }
+          return;
         }
       }
 

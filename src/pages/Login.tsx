@@ -407,7 +407,7 @@ export const Login: React.FC<LoginProps> = ({ onBackToWebsite, initialMode }) =>
   const subtitleText = isMandatoryPasswordChange
     ? 'Your account requires a personal password before you continue.'
     : authMode === 'forgot-password'
-    ? 'We will email a one-time recovery link to the address linked to your account.'
+    ? 'Email recovery links are sent only for accounts linked with Google Sign-In.'
     : authMode === 'register'
     ? 'Choose a clean username and a strong password to access your portal.'
     : isAdminPortal
@@ -783,17 +783,17 @@ export const Login: React.FC<LoginProps> = ({ onBackToWebsite, initialMode }) =>
                   <form id="form-forgot-password" onSubmit={handleForgotSubmit} className="space-y-4">
                     <div>
                       <label htmlFor="forgot-identifier-input" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                        Roll Number, Email, Mobile, or Username
+                        Google Account Email
                       </label>
                       <input
                         id="forgot-identifier-input"
-                        type="text"
+                        type="email"
                         required
-                        autoComplete="username"
+                        autoComplete="email"
                         disabled={forgotLoading}
                         value={forgotIdentifier}
                         onChange={(e) => setForgotIdentifier(e.target.value)}
-                        placeholder="e.g. SC-101, 9876543210, or name@example.com"
+                        placeholder="you@gmail.com"
                         className={inputClass}
                       />
                     </div>
@@ -814,8 +814,8 @@ export const Login: React.FC<LoginProps> = ({ onBackToWebsite, initialMode }) =>
                       )}
                     </button>
 
-                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed pt-1">
-                      If your student record does not have an email address linked yet, please visit the Sunshine Classes office to have your password reset securely.
+                    <p id="forgot-google-only-note" className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed pt-1">
+                      Automated email reset links work only for accounts linked with Google Sign-In. If you sign in with a Roll Number or password only, please contact the Sunshine Classes office or administrator for a password reset.
                     </p>
                   </form>
                 )}
