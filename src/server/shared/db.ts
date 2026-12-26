@@ -32,7 +32,7 @@ const supabaseUrl = isStaging
   : (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || 'https://placeholder.supabase.co');
 const supabaseKey = isStaging
   ? (process.env.STAGING_SUPABASE_SERVICE_ROLE_KEY || process.env.STAGING_SUPABASE_ANON_KEY || 'placeholder-staging-key')
-  : (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || 'placeholder-key');
+  : (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || 'placeholder-key');
 
 if (isStaging && supabaseUrl.includes(PROD_PROJECT_REF)) {
   throw new Error('CRITICAL SECURITY VIOLATION: Server attempted to connect to PRODUCTION in staging mode!');

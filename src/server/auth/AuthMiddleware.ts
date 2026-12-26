@@ -82,33 +82,40 @@ export function isSameOriginRequest(req: Request): boolean {
 }
 
 export async function authMiddleware(req: AuthenticatedRequest, res: Response, next: NextFunction) {
-  let token: string | undefined;
-  let authSource: 'bearer' | 'cookie' | undefined;
+  const tokenCandidates: Array<{ token: string; authSource: 'bearer' | 'cookie' }> = [];
+  const seenTokens = new Set<string>();
+  const addCandidate = (rawToken: string | undefined, source: 'bearer' | 'cookie') => {
+    const cleaned = String(rawToken || '').trim();
+    if (cleaned && !seenTokens.has(cleaned)) {
+      seenTokens.add(cleaned);
+      tokenCandidates.push({ token: cleaned, authSource: source });
+    }
+  };
 
   const authHeader = req.headers.authorization || req.headers.Authorization;
   if (authHeader && typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
-    token = authHeader.slice(7).trim();
-    authSource = 'bearer';
-  } else if (
+    addCandidate(authHeader.slice(7), 'bearer');
+  }
+
+  if (
     req.cookies &&
     (req.cookies[SESSION_COOKIE_NAME] || req.cookies.sunshine_token || req.cookies['sb-access-token'])
   ) {
-    token = String(
-      req.cookies[SESSION_COOKIE_NAME] || req.cookies.sunshine_token || req.cookies['sb-access-token']
-    ).trim();
-    authSource = 'cookie';
+    addCandidate(
+      req.cookies[SESSION_COOKIE_NAME] || req.cookies.sunshine_token || req.cookies['sb-access-token'],
+      'cookie'
+    );
   } else if (req.headers.cookie) {
     const match = req.headers.cookie.match(
       /(?:^|;\s*)(?:sunshine_access_token|sunshine_token|sb-access-token)=([^;]*)/
     );
     if (match) {
-      token = decodeURIComponent(match[1]).trim();
-      authSource = 'cookie';
+      addCandidate(decodeURIComponent(match[1]), 'cookie');
     }
   }
 
   // Fail closed when no token is present
-  if (!token) {
+  if (tokenCandidates.length === 0) {
     return res.status(401).json({
       success: false,
       error: 'Unauthorized: Authentication credentials required.',
@@ -116,101 +123,90 @@ export async function authMiddleware(req: AuthenticatedRequest, res: Response, n
     });
   }
 
-  // Protect cookie-authenticated state-changing requests against cross-site forgery
-  if (
-    authSource === 'cookie' &&
-    ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase()) &&
-    !isSameOriginRequest(req) &&
-    !req.headers['x-requested-with']
-  ) {
-    return res.status(403).json({
-      success: false,
-      error: 'Forbidden: Cross-origin request blocked.',
-      code: 'CSRF_ORIGIN_MISMATCH',
-    });
-  }
-
-  // Reject any unsigned legacy base64 tokens outright
-  if (token.startsWith('dev_')) {
-    return res.status(401).json({
-      success: false,
-      error: 'Unauthorized: Legacy unsigned session tokens are no longer accepted. Please sign in again.',
-      code: 'LEGACY_TOKEN_REJECTED',
-    });
-  }
-
   let authenticatedUser: AuthenticatedRequest['user'] | undefined;
+  let token: string | undefined;
+  let authSource: 'bearer' | 'cookie' | undefined;
+  let sawExpiredJwt = false;
+  let sawLegacyToken = false;
 
-  // 1. Verify signed JWT issued by this server first
-  try {
-    const decoded = jwt.verify(token, JWT_SECRET) as any;
-    if (decoded && (decoded.sub || decoded.uid || decoded.id)) {
-      const uid = String(decoded.sub || decoded.uid || decoded.id);
-      let role = String(decoded.role || 'STUDENT');
-      let username = String(decoded.username || decoded.email?.split('@')[0] || 'user');
-      let name = String(decoded.name || 'User');
-      let email = decoded.email ? String(decoded.email) : undefined;
-      let phone = decoded.phone ? String(decoded.phone) : undefined;
-      let forcePasswordChange = Boolean(decoded.forcePasswordChange || decoded.mustChangePassword);
-
-      if (isServerSupabaseConfigured) {
-        try {
-          const { data: dbUser } = await serverSupabase
-            .from('users')
-            .select('role, username, name, email, phone, force_password_change, must_change_password, is_locked, status')
-            .eq('id', uid)
-            .maybeSingle();
-
-          if (dbUser) {
-            if (dbUser.is_locked || String(dbUser.status || '').toUpperCase() === 'LOCKED') {
-              return res.status(403).json({
-                success: false,
-                error: 'Your account is locked. Please contact the administrator.',
-                code: 'ACCOUNT_LOCKED',
-              });
-            }
-            role = String(dbUser.role || role);
-            username = String(dbUser.username || username);
-            name = String(dbUser.name || name);
-            email = dbUser.email ? String(dbUser.email) : email;
-            phone = dbUser.phone ? String(dbUser.phone) : phone;
-            forcePasswordChange = Boolean(dbUser.force_password_change || dbUser.must_change_password);
-          }
-        } catch {
-          // Offline / DB hiccup — retain cryptographically verified claims
-        }
-      }
-
-      authenticatedUser = {
-        uid,
-        id: uid,
-        userId: uid,
-        email,
-        phone,
-        role: role.toUpperCase().replace('-', '_'),
-        username,
-        name,
-        forcePasswordChange,
-      };
+  for (const candidate of tokenCandidates) {
+    // Reject unsigned legacy base64 tokens outright
+    if (candidate.token.startsWith('dev_')) {
+      sawLegacyToken = true;
+      continue;
     }
-  } catch (jwtErr: any) {
-    if (jwtErr?.name === 'TokenExpiredError') {
-      return res.status(401).json({
-        success: false,
-        error: 'Session expired. Please sign in again.',
-        code: 'TOKEN_EXPIRED',
-      });
-    }
-    // Otherwise fall through to Supabase Auth verification
-  }
 
-  // 2. Verify Supabase Auth JWT (also supports recovery session tokens for /api/auth/complete-recovery)
-  if (!authenticatedUser && isServerSupabaseConfigured) {
+    // 1. Verify signed JWT issued by this server first
     try {
-      const { data, error } = await serverSupabase.auth.getUser(token);
-      if (!error && data?.user) {
-        const sbUser = data.user;
-        const uid = sbUser.id;
+      const decoded = jwt.verify(candidate.token, JWT_SECRET) as any;
+      if (decoded && (decoded.sub || decoded.uid || decoded.id)) {
+        const uid = String(decoded.sub || decoded.uid || decoded.id);
+        let role = String(decoded.role || 'STUDENT');
+        let username = String(decoded.username || decoded.email?.split('@')[0] || 'user');
+        let name = String(decoded.name || 'User');
+        let email = decoded.email ? String(decoded.email) : undefined;
+        let phone = decoded.phone ? String(decoded.phone) : undefined;
+        let forcePasswordChange = Boolean(decoded.forcePasswordChange || decoded.mustChangePassword);
+
+        if (isServerSupabaseConfigured) {
+          try {
+            const { data: dbUser } = await serverSupabase
+              .from('users')
+              .select('role, username, name, email, phone, force_password_change, must_change_password, is_locked, status')
+              .eq('id', uid)
+              .maybeSingle();
+
+            if (dbUser) {
+              if (dbUser.is_locked || String(dbUser.status || '').toUpperCase() === 'LOCKED') {
+                return res.status(403).json({
+                  success: false,
+                  error: 'Your account is locked. Please contact the administrator.',
+                  code: 'ACCOUNT_LOCKED',
+                });
+              }
+              role = String(dbUser.role || role);
+              username = String(dbUser.username || username);
+              name = String(dbUser.name || name);
+              email = dbUser.email ? String(dbUser.email) : email;
+              phone = dbUser.phone ? String(dbUser.phone) : phone;
+              forcePasswordChange = Boolean(dbUser.force_password_change || dbUser.must_change_password);
+            }
+          } catch {
+            // Offline / DB hiccup — retain cryptographically verified claims
+          }
+        }
+
+        authenticatedUser = {
+          uid,
+          id: uid,
+          userId: uid,
+          email,
+          phone,
+          role: role.toUpperCase().replace('-', '_'),
+          username,
+          name,
+          forcePasswordChange,
+        };
+        token = candidate.token;
+        authSource = candidate.authSource;
+        break;
+      }
+    } catch (jwtErr: any) {
+      if (jwtErr?.name === 'TokenExpiredError') {
+        sawExpiredJwt = true;
+      }
+      // Otherwise fall through to Supabase Auth verification
+    }
+
+    // 2. Verify Supabase Auth JWT (also supports recovery session tokens for /api/auth/complete-recovery)
+    if (!authenticatedUser && isServerSupabaseConfigured) {
+      try {
+        const { data, error } = await serverSupabase.auth.getUser(candidate.token);
+        if (!error && data?.user) {
+          token = candidate.token;
+          authSource = candidate.authSource;
+          const sbUser = data.user;
+          const uid = sbUser.id;
         // Default strictly to STUDENT; never trust OAuth user_metadata for role elevation
         let role = 'STUDENT';
         let username = sbUser.user_metadata?.username || sbUser.email?.split('@')[0] || 'user';
@@ -299,28 +295,58 @@ export async function authMiddleware(req: AuthenticatedRequest, res: Response, n
           });
         }
 
-        authenticatedUser = {
-          uid,
-          id: uid,
-          userId: uid,
-          email: sbUser.email,
-          phone,
-          role: role.toUpperCase().replace('-', '_'),
-          username,
-          name,
-          forcePasswordChange,
-        };
+          authenticatedUser = {
+            uid,
+            id: uid,
+            userId: uid,
+            email: sbUser.email,
+            phone,
+            role: role.toUpperCase().replace('-', '_'),
+            username,
+            name,
+            forcePasswordChange,
+          };
+          break;
+        }
+      } catch {
+        // Continue to next candidate token (e.g., HttpOnly session cookie)
       }
-    } catch {
-      // Fail closed below
     }
   }
 
   if (!authenticatedUser) {
+    if (sawExpiredJwt) {
+      return res.status(401).json({
+        success: false,
+        error: 'Session expired. Please sign in again.',
+        code: 'TOKEN_EXPIRED',
+      });
+    }
+    if (sawLegacyToken) {
+      return res.status(401).json({
+        success: false,
+        error: 'Unauthorized: Legacy unsigned session tokens are no longer accepted. Please sign in again.',
+        code: 'LEGACY_TOKEN_REJECTED',
+      });
+    }
     return res.status(401).json({
       success: false,
       error: 'Unauthorized: Invalid or expired authentication token.',
       code: 'UNAUTHORIZED',
+    });
+  }
+
+  // Protect cookie-authenticated state-changing requests against cross-site forgery
+  if (
+    authSource === 'cookie' &&
+    ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase()) &&
+    !isSameOriginRequest(req) &&
+    !req.headers['x-requested-with']
+  ) {
+    return res.status(403).json({
+      success: false,
+      error: 'Forbidden: Cross-origin request blocked.',
+      code: 'CSRF_ORIGIN_MISMATCH',
     });
   }
 

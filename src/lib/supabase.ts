@@ -169,10 +169,10 @@ if (isSupabaseConfigured) {
     }).catch(() => {});
 
     // Listen to token changes
-    supabaseClient.auth.onAuthStateChange((_event: string, session: any) => {
+    supabaseClient.auth.onAuthStateChange((event: string, session: any) => {
       if (session?.access_token) {
         setCachedIdToken(session.access_token);
-      } else {
+      } else if (event === 'SIGNED_OUT') {
         setCachedIdToken(null);
       }
     });
