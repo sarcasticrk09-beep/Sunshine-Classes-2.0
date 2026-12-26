@@ -548,22 +548,113 @@ async function startServer() {
     }
   });
 
-  app.get("/api/health/supabase", async (req, res) => {
+  app.get("/api/health/supabase", async (_req, res) => {
+    const appEnvIsStaging = process.env.APP_ENV === "staging";
+    const prodRawUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "";
+    const prodUrlConfigured = prodRawUrl.includes("nqxthuycvltpuptejjot");
+    const rawUrl = appEnvIsStaging
+      ? (process.env.STAGING_SUPABASE_URL || "")
+      : prodRawUrl;
+    const rawSrvKey = appEnvIsStaging
+      ? (process.env.STAGING_SUPABASE_SERVICE_ROLE_KEY || "")
+      : (process.env.SUPABASE_SERVICE_ROLE_KEY || "");
+    const rawAnonKey = appEnvIsStaging
+      ? (process.env.STAGING_SUPABASE_ANON_KEY || "")
+      : (process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || "");
+    const activeKey = rawSrvKey || rawAnonKey;
+
+    const urlConfigured = Boolean(rawUrl && !rawUrl.includes("placeholder"));
+    const projectTarget = !urlConfigured
+      ? "unset"
+      : rawUrl.includes("nqxthuycvltpuptejjot")
+      ? "production"
+      : rawUrl.includes("rhscrvrgtcsotakdyswx")
+      ? "staging"
+      : "other";
+    const configured = Boolean(urlConfigured && activeKey && !activeKey.includes("placeholder"));
+    const keyMode = rawSrvKey ? "service_role" : rawAnonKey ? "anon" : "missing";
+    const keyFormat = !activeKey
+      ? "missing"
+      : activeKey.startsWith("sb_secret_")
+      ? "sb_secret"
+      : activeKey.startsWith("sb_publishable_")
+      ? "sb_publishable"
+      : activeKey.startsWith("eyJ")
+      ? "legacy_jwt"
+      : "other";
+
+    if (!configured) {
+      return res.status(200).json({
+        status: "NOT_CONFIGURED",
+        databaseConnected: false,
+        configured: false,
+        appEnvIsStaging,
+        prodUrlConfigured,
+        urlConfigured,
+        projectTarget,
+        keyMode,
+        keyFormat,
+        liveReachable: false,
+        syncStudyMaterialsRowFound: false,
+        syncStudyMaterialsCount: 0,
+        supabaseStorageUrlCount: 0,
+        studyMaterialsTableCount: 0,
+        timestamp: new Date().toISOString()
+      });
+    }
+
     try {
-      const snap = await adminDb.collection("students").get();
-      res.status(200).json({
-        status: "OK",
-        databaseConnected: true,
-        databaseProvider: "Supabase",
-        documentsFound: snap.docs.length,
+      const [settingsRes, tableRes] = await Promise.all([
+        serverSupabase
+          .from("settings")
+          .select("id, data")
+          .eq("id", "sync_study_materials")
+          .maybeSingle(),
+        serverSupabase
+          .from("study_materials")
+          .select("id", { count: "exact", head: true })
+      ]);
+
+      const settingsError = settingsRes.error?.message || null;
+      const tableError = tableRes.error?.message || null;
+      const syncItems = Array.isArray((settingsRes.data as any)?.data?.items)
+        ? (settingsRes.data as any).data.items
+        : [];
+      const supabaseStorageUrlCount = syncItems.filter((m: any) =>
+        String(m?.fileUrl || m?.file || "").includes("supabase.co")
+      ).length;
+      const liveReachable = !settingsError || !tableError;
+
+      return res.status(liveReachable ? 200 : 502).json({
+        status: liveReachable ? "OK" : "ERROR",
+        databaseConnected: liveReachable,
+        configured: true,
+        appEnvIsStaging,
+        prodUrlConfigured,
+        urlConfigured: true,
+        projectTarget,
+        keyMode,
+        keyFormat,
+        liveReachable,
+        syncStudyMaterialsRowFound: Boolean(settingsRes.data),
+        syncStudyMaterialsCount: syncItems.length,
+        supabaseStorageUrlCount,
+        studyMaterialsTableCount: tableRes.count ?? 0,
+        ...(settingsError ? { settingsError } : {}),
+        ...(tableError ? { tableError } : {}),
         timestamp: new Date().toISOString()
       });
     } catch (err: any) {
-      console.error("[Supabase Health Check Error]:", err.message);
-      res.status(500).json({
+      console.error("[Supabase Health Check Error]:", err?.message || err);
+      return res.status(502).json({
         status: "ERROR",
         databaseConnected: false,
-        error: err.message,
+        configured: true,
+        urlConfigured: true,
+        keyMode,
+        keyFormat,
+        liveReachable: false,
+        error: err?.message || "Supabase connection failed.",
         timestamp: new Date().toISOString()
       });
     }
