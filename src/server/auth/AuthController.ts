@@ -958,6 +958,28 @@ export class AuthController {
     if (!req.user) {
       return res.status(401).json({ success: false, error: 'Unauthorized.' });
     }
+    if (req.authSource === 'bearer') {
+      try {
+        const serverJwt = jwt.sign(
+          {
+            sub: req.user.uid,
+            uid: req.user.uid,
+            id: req.user.id,
+            role: req.user.role,
+            username: req.user.username,
+            name: req.user.name,
+            email: req.user.email,
+            phone: req.user.phone,
+            forcePasswordChange: Boolean(req.user.forcePasswordChange),
+          },
+          JWT_SECRET,
+          { expiresIn: '7d' }
+        );
+        setSessionCookie(res, serverJwt);
+      } catch {
+        // Non-fatal if cookie cannot be minted
+      }
+    }
     return res.status(200).json({ success: true, user: req.user });
   }
 

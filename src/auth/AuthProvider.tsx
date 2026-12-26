@@ -167,31 +167,41 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   // Hydrate authenticated session securely from server HttpOnly cookie or Supabase Auth
   useEffect(() => {
     let active = true;
+    let inFlightToken: string | null = null;
+    let resolvedToken: string | null = null;
 
     const resolveSupabaseUser = async (session: any) => {
       if (!session?.user) return;
+      const accessToken = session.access_token || '';
+      if (accessToken && (accessToken === inFlightToken || accessToken === resolvedToken)) {
+        return;
+      }
+      inFlightToken = accessToken || '__pending__';
       const supabaseUser = session.user;
-      if (session.access_token) {
-        setCachedIdToken(session.access_token);
-        if (active) setToken(session.access_token);
+      if (accessToken) {
+        setCachedIdToken(accessToken);
+        if (active) setToken(accessToken);
       }
 
       // If user clicked a password recovery email link, enter recovery mode instead of dashboard redirect
       if (isUrlRecoveryFlow()) {
         if (active) setIsPasswordRecovery(true);
+        inFlightToken = null;
         return;
       }
 
       // 1. Resolve via server API first (uses service role, immune to client RLS blocks)
-      if (session.access_token) {
+      if (accessToken) {
         try {
           const meRes = await fetch('/api/auth/me', {
             method: 'GET',
-            headers: { Authorization: `Bearer ${session.access_token}` },
+            headers: { Authorization: `Bearer ${accessToken}` },
             credentials: 'include',
           });
           const meData = await meRes.json().catch(() => ({}));
           if (meRes.ok && meData?.success && meData?.user && active) {
+            resolvedToken = accessToken;
+            inFlightToken = null;
             setAuthError(null);
             applyAuthenticatedUser(
               {
@@ -205,11 +215,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
                 forcePasswordChange: Boolean(meData.user.forcePasswordChange || meData.user.mustChangePassword),
                 mustChangePassword: Boolean(meData.user.forcePasswordChange || meData.user.mustChangePassword),
               },
-              session.access_token
+              accessToken
             );
             return;
           }
           if (meRes.status === 403 && active) {
+            inFlightToken = null;
             const msg =
               meData?.error ||
               `The Google account (${supabaseUser.email || 'unknown'}) is not registered with Sunshine Classes.`;
@@ -229,6 +240,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
             return;
           }
           if (meRes.status === 401 && active) {
+            inFlightToken = null;
             const msg =
               meData?.error ||
               'Your sign-in session is invalid or expired. Please sign in again.';
@@ -241,7 +253,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
             setAuthError(msg);
             return;
           }
+          inFlightToken = null;
         } catch {
+          inFlightToken = null;
           // Network outage — fail closed with a clear error instead of granting unverified seed access
           if (active) {
             clearClientAuthState();
@@ -471,6 +485,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         }
 
         if (event === 'SIGNED_OUT') {
+          inFlightToken = null;
+          resolvedToken = null;
           setIsPasswordRecovery(false);
           try {
             const check = await fetch('/api/auth/me', { method: 'GET', credentials: 'include' });

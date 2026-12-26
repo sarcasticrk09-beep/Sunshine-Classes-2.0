@@ -45,7 +45,14 @@ export const isServerSupabaseConfigured = Boolean(
   !supabaseKey.includes('placeholder')
 );
 
-export const serverSupabase = createClient(supabaseUrl, supabaseKey);
+export const serverSupabaseUrl = supabaseUrl;
+export const serverSupabase = createClient(supabaseUrl, supabaseKey, {
+  auth: {
+    persistSession: false,
+    autoRefreshToken: false,
+    detectSessionInUrl: false,
+  },
+});
 
 // In-memory backing cache for fast access & offline resilience, pre-seeded with institute data
 export const memoryStore: Record<string, Record<string, any>> = {

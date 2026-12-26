@@ -3,7 +3,167 @@ import fs from 'fs';
 import path from 'path';
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
-import { serverSupabase, isServerSupabaseConfigured } from '../shared/db';
+import { serverSupabase, serverSupabaseUrl, isServerSupabaseConfigured } from '../shared/db';
+
+interface CachedJwks {
+  fetchedAt: number;
+  keys: Map<string, crypto.KeyObject>;
+}
+
+const JWKS_TTL_MS = 10 * 60 * 1000;
+let jwksCache: CachedJwks | null = null;
+
+async function getSupabaseJwksKey(kid: string | undefined): Promise<crypto.KeyObject | null> {
+  if (!isServerSupabaseConfigured || !serverSupabaseUrl || serverSupabaseUrl.includes('placeholder')) {
+    return null;
+  }
+  const cleanUrl = serverSupabaseUrl.replace(/\/+$/, '');
+  const now = Date.now();
+  if (!jwksCache || now - jwksCache.fetchedAt > JWKS_TTL_MS || (kid && !jwksCache.keys.has(kid))) {
+    try {
+      const resp = await fetch(`${cleanUrl}/auth/v1/.well-known/jwks.json`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      });
+      if (!resp.ok) return null;
+      const body = (await resp.json()) as { keys?: Array<Record<string, any>> };
+      const map = new Map<string, crypto.KeyObject>();
+      for (const jwk of body?.keys || []) {
+        if (jwk?.kty === 'EC' && jwk?.crv === 'P-256' && jwk?.kid) {
+          try {
+            const keyObj = crypto.createPublicKey({ key: jwk as any, format: 'jwk' });
+            map.set(String(jwk.kid), keyObj);
+          } catch {
+            // Skip malformed JWK entry
+          }
+        }
+      }
+      if (map.size > 0) {
+        jwksCache = { fetchedAt: now, keys: map };
+      }
+    } catch {
+      return null;
+    }
+  }
+  if (!jwksCache || jwksCache.keys.size === 0) return null;
+  if (kid) return jwksCache.keys.get(kid) || null;
+  return jwksCache.keys.values().next().value || null;
+}
+
+interface VerifiedSupabaseUser {
+  id: string;
+  email?: string;
+  user_metadata?: Record<string, any>;
+}
+
+async function verifySupabaseAccessToken(
+  rawToken: string
+): Promise<{ user: VerifiedSupabaseUser | null; expired?: boolean; reason?: string }> {
+  if (!isServerSupabaseConfigured) {
+    return { user: null, reason: 'supabase_unconfigured' };
+  }
+
+  let lastReason: string | undefined;
+
+  // 2a. Authoritative GoTrue lookup via serverSupabase client
+  try {
+    const { data, error } = await serverSupabase.auth.getUser(rawToken);
+    if (!error && data?.user?.id) {
+      return {
+        user: {
+          id: data.user.id,
+          email: data.user.email,
+          user_metadata: data.user.user_metadata,
+        },
+      };
+    }
+    if (error) {
+      const msg = String(error.message || '').toLowerCase();
+      lastReason = `${error.status || 401}:${error.message || 'getUser_failed'}`;
+      console.warn('[AuthMiddleware] Supabase getUser failed:', error.status || '', error.message || 'unknown');
+      if (msg.includes('expired')) {
+        return { user: null, expired: true, reason: lastReason };
+      }
+    }
+  } catch (err: any) {
+    lastReason = err?.message || 'getUser_exception';
+    console.warn('[AuthMiddleware] Supabase getUser exception:', lastReason);
+  }
+
+  // 2b. Direct GoTrue /auth/v1/user check using anon/publishable key (handles sb_secret header quirks)
+  const isStaging = process.env.APP_ENV === 'staging';
+  const publicAnonKey = isStaging
+    ? process.env.STAGING_SUPABASE_ANON_KEY || process.env.VITE_STAGING_SUPABASE_ANON_KEY || ''
+    : process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '';
+  const cleanUrl = serverSupabaseUrl.replace(/\/+$/, '');
+  if (publicAnonKey && !publicAnonKey.includes('placeholder') && !cleanUrl.includes('placeholder')) {
+    try {
+      const userRes = await fetch(`${cleanUrl}/auth/v1/user`, {
+        method: 'GET',
+        headers: {
+          apikey: publicAnonKey,
+          Authorization: `Bearer ${rawToken}`,
+        },
+      });
+      if (userRes.ok) {
+        const userJson = (await userRes.json()) as any;
+        if (userJson?.id) {
+          return {
+            user: {
+              id: String(userJson.id),
+              email: userJson.email ? String(userJson.email) : undefined,
+              user_metadata: userJson.user_metadata || {},
+            },
+          };
+        }
+      } else {
+        const errBody = await userRes.json().catch(() => ({} as any));
+        const msg = String(errBody?.msg || errBody?.message || errBody?.error_description || '');
+        if (msg) {
+          console.warn('[AuthMiddleware] Supabase anon /auth/v1/user failed:', userRes.status, msg);
+          lastReason = `${userRes.status}:${msg}`;
+        }
+        if (msg.toLowerCase().includes('expired')) {
+          return { user: null, expired: true, reason: lastReason };
+        }
+      }
+    } catch (err: any) {
+      lastReason = err?.message || lastReason;
+    }
+  }
+
+  // 2c. Cryptographic ES256 JWKS verification against the project's public issuer
+  try {
+    const decodedHeader = jwt.decode(rawToken, { complete: true }) as
+      | { header?: { alg?: string; kid?: string } }
+      | null;
+    if (decodedHeader?.header?.alg === 'ES256') {
+      const pubKey = await getSupabaseJwksKey(decodedHeader.header.kid);
+      if (pubKey) {
+        const verified = jwt.verify(rawToken, pubKey, {
+          algorithms: ['ES256'],
+          issuer: `${cleanUrl}/auth/v1`,
+        }) as any;
+        if (verified?.sub) {
+          return {
+            user: {
+              id: String(verified.sub),
+              email: verified.email ? String(verified.email) : undefined,
+              user_metadata: verified.user_metadata || {},
+            },
+          };
+        }
+      }
+    }
+  } catch (jwksErr: any) {
+    if (jwksErr?.name === 'TokenExpiredError') {
+      return { user: null, expired: true, reason: 'jwks_expired' };
+    }
+    console.warn('[AuthMiddleware] Supabase JWKS verify failed:', jwksErr?.message || jwksErr);
+  }
+
+  return { user: null, reason: lastReason };
+}
 
 function resolveFallbackSecret(): string {
   if (process.env.NODE_ENV === 'production') {
@@ -219,14 +379,17 @@ export async function authMiddleware(req: AuthenticatedRequest, res: Response, n
       // Otherwise fall through to Supabase Auth verification
     }
 
-    // 2. Verify Supabase Auth JWT (also supports recovery session tokens for /api/auth/complete-recovery)
+    // 2. Verify Supabase Auth JWT (getUser -> anon /auth/v1/user -> cryptographic ES256 JWKS)
     if (!authenticatedUser && isServerSupabaseConfigured) {
       try {
-        const { data, error } = await serverSupabase.auth.getUser(candidate.token);
-        if (!error && data?.user) {
+        const sbVerify = await verifySupabaseAccessToken(candidate.token);
+        if (sbVerify.expired) {
+          sawExpiredJwt = true;
+        }
+        if (sbVerify.user) {
           token = candidate.token;
           authSource = candidate.authSource;
-          const sbUser = data.user;
+          const sbUser = sbVerify.user;
           const uid = sbUser.id;
         // Default strictly to STUDENT; never trust OAuth user_metadata for role elevation
         let role = 'STUDENT';
