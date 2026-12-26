@@ -1,0 +1,65 @@
+{
+  "initialized": true,
+  "items": [
+    {
+      "id": "b1",
+      "name": "Class 10 - Morning",
+      "time": "07:00 AM - 09:30 AM",
+      "class": "Class 10",
+      "teacherName": "Priyanshu Gupta",
+      "monthlyFee": 1200,
+      "startDate": "2026-06-01",
+      "billingCycle": "Monthly",
+      "nextDueDate": "2026-07-01",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "b2",
+      "name": "Class 10 - Evening",
+      "time": "04:00 PM - 06:30 PM",
+      "class": "Class 10",
+      "teacherName": "Priyanshu Gupta",
+      "monthlyFee": 1200,
+      "startDate": "2026-06-01",
+      "billingCycle": "Monthly",
+      "nextDueDate": "2026-07-01",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "b3",
+      "name": "Class 9 - Evening",
+      "time": "03:00 PM - 05:00 PM",
+      "class": "Class 9",
+      "teacherName": "Anil Pandey",
+      "monthlyFee": 1000,
+      "startDate": "2026-06-01",
+      "billingCycle": "Monthly",
+      "nextDueDate": "2026-07-01",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "b4",
+      "name": "Class 8 - Afternoon",
+      "time": "02:00 PM - 04:00 PM",
+      "class": "Class 8",
+      "teacherName": "Ritu Singh",
+      "monthlyFee": 700,
+      "startDate": "2026-05-15",
+      "billingCycle": "Monthly",
+      "nextDueDate": "2026-06-15",
+      "status": "DUE"
+    },
+    {
+      "id": "b5",
+      "name": "Class 6 - Morning",
+      "time": "07:00 AM - 09:00 AM",
+      "class": "Class 6",
+      "teacherName": "Neha Sharma",
+      "monthlyFee": 700,
+      "startDate": "2026-06-01",
+      "billingCycle": "Monthly",
+      "nextDueDate": "2026-07-01",
+      "status": "ACTIVE"
+    }
+  ]
+}

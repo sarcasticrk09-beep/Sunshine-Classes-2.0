@@ -1,0 +1,41 @@
+{
+  "initialized": true,
+  "items": [
+    {
+      "id": "g1",
+      "title": "Saraswati Puja & Board Aspirants blessing ceremony",
+      "category": "EVENTS",
+      "imageUrl": "https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=600&auto=format&fit=crop&q=60"
+    },
+    {
+      "id": "g2",
+      "title": "Interactive Science Practical Demonstration",
+      "category": "CLASSROOM",
+      "imageUrl": "https://images.unsplash.com/photo-1507537297725-24a1c029d3ca?w=600&auto=format&fit=crop&q=60"
+    },
+    {
+      "id": "g3",
+      "title": "Annual Sunshine Academic Excellence Awards 2025",
+      "category": "ANNUAL_FUNCTION",
+      "imageUrl": "https://images.unsplash.com/photo-1511578314322-379afb476865?w=600&auto=format&fit=crop&q=60"
+    },
+    {
+      "id": "g4",
+      "title": "Weekly Merit Test Session",
+      "category": "ACTIVITIES",
+      "imageUrl": "https://images.unsplash.com/photo-1427504494785-3a9ca7044f45?w=600&auto=format&fit=crop&q=60"
+    },
+    {
+      "id": "g5",
+      "title": "Class 10 District Merit Holder Celebration",
+      "category": "RESULTS",
+      "imageUrl": "https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=200&auto=format&fit=crop&q=60"
+    },
+    {
+      "id": "g6",
+      "title": "Parent-Teacher Interaction Meet",
+      "category": "EVENTS",
+      "imageUrl": "https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?w=600&auto=format&fit=crop&q=60"
+    }
+  ]
+}

@@ -195,7 +195,7 @@ export const PrivacyPolicyPage: React.FC = () => {
               </p>
               <div className="flex flex-wrap items-center gap-4 pt-1 text-slate-700 dark:text-slate-300 font-semibold">
                 <span className="flex items-center gap-1"><Phone size={13} className="text-indigo-500" /> +91 8707738284 / 9161586254</span>
-                <span className="flex items-center gap-1"><Mail size={13} className="text-amber-500" /> contact@sunshineclasses.org</span>
+                <span className="flex items-center gap-1"><Mail size={13} className="text-amber-500" /> sunshineclassespihani@gmail.com</span>
                 <span className="flex items-center gap-1"><Globe size={13} className="text-emerald-500" /> sunshineclasses.net</span>
               </div>
             </div>

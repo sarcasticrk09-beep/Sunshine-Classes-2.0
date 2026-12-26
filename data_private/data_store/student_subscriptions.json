@@ -1,0 +1,69 @@
+{
+  "initialized": true,
+  "items": [
+    {
+      "id": "sub1",
+      "studentId": "s1",
+      "studentName": "Rahul Verma",
+      "admissionNo": "SC-1001",
+      "batchId": "b2",
+      "batchName": "Class 10 - Evening Stars",
+      "monthlyFee": 1200,
+      "startDate": "2026-06-01",
+      "billingCycle": "Monthly",
+      "nextDueDate": "2026-07-01",
+      "status": "ACTIVE",
+      "daysRemaining": 4,
+      "lastPaymentDate": "2026-06-02",
+      "gracePeriodDays": 5
+    },
+    {
+      "id": "sub2",
+      "studentId": "s2",
+      "studentName": "Priya Mishra",
+      "admissionNo": "SC-1002",
+      "batchId": "b2",
+      "batchName": "Class 10 - Evening Stars",
+      "monthlyFee": 1200,
+      "startDate": "2026-06-01",
+      "billingCycle": "Monthly",
+      "nextDueDate": "2026-06-25",
+      "status": "OVERDUE",
+      "daysRemaining": -2,
+      "lastPaymentDate": "2026-05-24",
+      "gracePeriodDays": 5
+    },
+    {
+      "id": "sub3",
+      "studentId": "s3",
+      "studentName": "Aditya Gupta",
+      "admissionNo": "SC-1003",
+      "batchId": "b3",
+      "batchName": "Class 9 - Foundation Group",
+      "monthlyFee": 1000,
+      "startDate": "2026-06-01",
+      "billingCycle": "Monthly",
+      "nextDueDate": "2026-06-15",
+      "status": "EXPIRED",
+      "daysRemaining": -12,
+      "lastPaymentDate": "2026-05-14",
+      "gracePeriodDays": 5
+    },
+    {
+      "id": "sub4",
+      "studentId": "s4",
+      "studentName": "Shreya Tiwari",
+      "admissionNo": "SC-1004",
+      "batchId": "b1",
+      "batchName": "Class 10 - Morning Excellence",
+      "monthlyFee": 1200,
+      "startDate": "2026-06-01",
+      "billingCycle": "Monthly",
+      "nextDueDate": "2026-06-30",
+      "status": "DUE_SOON",
+      "daysRemaining": 3,
+      "lastPaymentDate": "2026-05-30",
+      "gracePeriodDays": 5
+    }
+  ]
+}

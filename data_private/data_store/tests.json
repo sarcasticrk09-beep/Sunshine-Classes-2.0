@@ -1,0 +1,60 @@
+{
+  "initialized": true,
+  "items": [
+    {
+      "id": "tst1",
+      "title": "Mathematics Chapter 1 & 2",
+      "class": "Class 10",
+      "subject": "Mathematics",
+      "chapter": "Real Numbers & Polynomials",
+      "totalMarks": 50,
+      "date": "2026-06-15",
+      "highestMarks": 49,
+      "averageMarks": 38
+    },
+    {
+      "id": "tst2",
+      "title": "Science Mechanics Test",
+      "class": "Class 10",
+      "subject": "Science",
+      "chapter": "Light Reflection & Refraction",
+      "totalMarks": 30,
+      "date": "2026-06-20",
+      "highestMarks": 28,
+      "averageMarks": 22
+    },
+    {
+      "id": "tst3",
+      "title": "English Grammar Assessment",
+      "class": "Class 10",
+      "subject": "English",
+      "chapter": "Tenses & Active-Passive Voice",
+      "totalMarks": 25,
+      "date": "2026-06-22",
+      "highestMarks": 24,
+      "averageMarks": 18
+    },
+    {
+      "id": "tst4",
+      "title": "Class 9 Algebra & Linear Equations",
+      "class": "Class 9",
+      "subject": "Mathematics",
+      "chapter": "Linear Equations in Two Variables",
+      "totalMarks": 40,
+      "date": "2026-06-18",
+      "highestMarks": 39,
+      "averageMarks": 31
+    },
+    {
+      "id": "tst5",
+      "title": "Class 8 Force & Pressure Assessment",
+      "class": "Class 8",
+      "subject": "Science",
+      "chapter": "Force and Pressure",
+      "totalMarks": 30,
+      "date": "2026-06-19",
+      "highestMarks": 29,
+      "averageMarks": 24
+    }
+  ]
+}

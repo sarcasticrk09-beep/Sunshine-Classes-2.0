@@ -811,6 +811,7 @@ export interface FeeReminder {
   createdAt: string;
   stageKey?: string;
   message?: string;
+  failureReason?: string;
 }
 
 export interface ReminderTemplate {

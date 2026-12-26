@@ -1,0 +1,57 @@
+{
+  "initialized": true,
+  "items": [
+    {
+      "id": "REC-SUBS-101",
+      "paymentId": "PAY-1001",
+      "studentId": "s1",
+      "studentName": "Rahul Verma",
+      "admissionNo": "SC-1001",
+      "batchName": "Class 10 - Evening Stars",
+      "paymentMonth": "June 2026",
+      "amountPaid": 1200,
+      "transactionId": "TXN8491049210",
+      "paymentMethod": "UPI",
+      "paymentDate": "2026-06-02"
+    },
+    {
+      "id": "REC-SUBS-102",
+      "paymentId": "PAY-1002",
+      "studentId": "s2",
+      "studentName": "Priya Mishra",
+      "admissionNo": "SC-1002",
+      "batchName": "Class 10 - Evening Stars",
+      "paymentMonth": "May 2026",
+      "amountPaid": 1200,
+      "transactionId": "CASH9401824",
+      "paymentMethod": "CASH",
+      "paymentDate": "2026-05-24"
+    },
+    {
+      "id": "REC-SUBS-103",
+      "paymentId": "PAY-1003",
+      "studentId": "s3",
+      "studentName": "Aditya Gupta",
+      "admissionNo": "SC-1003",
+      "batchName": "Class 9 - Foundation Group",
+      "paymentMonth": "May 2026",
+      "amountPaid": 1000,
+      "transactionId": "TXN49310582",
+      "paymentMethod": "CARD",
+      "paymentDate": "2026-05-14"
+    },
+    {
+      "id": "REC-SUBS-104",
+      "paymentId": "PAY-1004",
+      "studentId": "s4",
+      "studentName": "Shreya Tiwari",
+      "admissionNo": "SC-1004",
+      "batchName": "Class 10 - Morning Excellence",
+      "paymentMonth": "May 2026",
+      "amountPaid": 1200,
+      "transactionId": "TXN50210482",
+      "paymentMethod": "NET_BANKING",
+      "paymentDate": "2026-05-30"
+    }
+  ]
+}

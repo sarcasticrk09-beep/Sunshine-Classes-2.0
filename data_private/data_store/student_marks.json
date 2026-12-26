@@ -1,0 +1,45 @@
+{
+  "initialized": true,
+  "items": [
+    {
+      "id": "m1",
+      "testId": "tst1",
+      "studentId": "s1",
+      "studentName": "Rahul Verma",
+      "class": "Class 10",
+      "marksObtained": 46,
+      "remarks": "Excellent logical skills. Keep it up!",
+      "rank": 1
+    },
+    {
+      "id": "m2",
+      "testId": "tst2",
+      "studentId": "s1",
+      "studentName": "Rahul Verma",
+      "class": "Class 10",
+      "marksObtained": 27,
+      "remarks": "Good score, revise ray diagrams",
+      "rank": 1
+    },
+    {
+      "id": "m3",
+      "testId": "tst4",
+      "studentId": "s2",
+      "studentName": "Ananya Sharma",
+      "class": "Class 9",
+      "marksObtained": 38,
+      "remarks": "Top performance in algebra!",
+      "rank": 1
+    },
+    {
+      "id": "m4",
+      "testId": "tst5",
+      "studentId": "s3",
+      "studentName": "Aryan Patel",
+      "class": "Class 8",
+      "marksObtained": 28,
+      "remarks": "Very clear conceptual understanding.",
+      "rank": 1
+    }
+  ]
+}

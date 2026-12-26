@@ -258,9 +258,13 @@ class CloudinaryService {
         reader.readAsDataURL(file);
       });
 
+      const authToken = (await import("../lib/supabase")).getCachedAccessToken?.() || null;
+      const uploadHeaders: Record<string, string> = { "Content-Type": "application/json" };
+      if (authToken) uploadHeaders["Authorization"] = `Bearer ${authToken}`;
       const serverRes = await fetch("/api/storage/upload", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        headers: uploadHeaders,
         body: JSON.stringify({
           fileBase64: base64Data,
           fileName: file.name,

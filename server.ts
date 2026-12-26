@@ -7,7 +7,7 @@ import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
-import { EmailService, escapeHtml, getSmtpStatus, isValidEmailAddress } from "./src/server/notifications/EmailService";
+import { EmailService, VERIFIED_DEFAULT_SENDER_EMAIL, escapeHtml, getSmtpStatus, isValidEmailAddress } from "./src/server/notifications/EmailService";
 import {
   buildRobotsTxt,
   buildSitemapXml,
@@ -42,7 +42,7 @@ const isUUID = (val: string): boolean =>
 
 import { PasswordService } from "./src/server/auth/PasswordService";
 import { AuthController } from "./src/server/auth/AuthController";
-import { authMiddleware, AuthenticatedRequest } from "./src/server/auth/AuthMiddleware";
+import { authMiddleware, AuthenticatedRequest, JWT_SECRET } from "./src/server/auth/AuthMiddleware";
 import { roleMiddleware } from "./src/server/auth/RoleMiddleware";
 import { AuditLogger } from "./src/server/auth/AuditLogger";
 import { AdmissionController } from "./src/server/admissions/AdmissionController";
@@ -292,7 +292,7 @@ function simpleSecureHash(password: string): string {
 
 async function startServer() {
   const app = express();
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
 
   // Security headers with relaxed content security policy for preview frames
   app.use(helmet({
@@ -318,6 +318,74 @@ async function startServer() {
 
   // Trust proxy for reverse proxy SSL and IP forwarding (Cloud Run / Render / Vercel / PaaS)
   app.set('trust proxy', 1);
+
+  // Strict server-side access block for private data, backups, dotfiles, source files, and path traversal
+  const PUBLIC_JSON_ALLOWLIST = new Set([
+    '/manifest.json',
+    '/.well-known/assetlinks.json',
+  ]);
+  app.use((req, res, next) => {
+    const rawUrl = String(req.originalUrl || req.url || '');
+    const rawPathOnly = rawUrl.split('?')[0] || '';
+    let decodedPath = rawPathOnly;
+    try {
+      decodedPath = decodeURIComponent(rawPathOnly);
+      if (/%[0-9a-f]{2}/i.test(decodedPath)) {
+        decodedPath = decodeURIComponent(decodedPath);
+      }
+    } catch {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      return res.status(400).type('text/plain').send('Forbidden');
+    }
+
+    const lowerRaw = rawPathOnly.toLowerCase();
+    const lowerDecoded = decodedPath.toLowerCase();
+    const normalized = path.posix.normalize(decodedPath).toLowerCase();
+
+    const hasTraversal =
+      rawUrl.includes('\0') ||
+      lowerRaw.includes('%00') ||
+      lowerRaw.includes('%2e%2e') ||
+      lowerRaw.includes('%5c') ||
+      lowerDecoded.includes('..') ||
+      lowerDecoded.includes('\\') ||
+      normalized.includes('..');
+
+    const isPrivatePrefix =
+      normalized === '/data_store' ||
+      normalized.startsWith('/data_store/') ||
+      normalized === '/data_private' ||
+      normalized.startsWith('/data_private/') ||
+      normalized === '/private' ||
+      normalized.startsWith('/private/') ||
+      normalized === '/.git' ||
+      normalized.startsWith('/.git/') ||
+      normalized === '/.env' ||
+      normalized.startsWith('/.env.') ||
+      normalized === '/server.ts' ||
+      normalized === '/server.cjs' ||
+      normalized === '/dockerfile' ||
+      normalized === '/package.json' ||
+      normalized === '/package-lock.json' ||
+      normalized === '/tsconfig.json' ||
+      normalized === '/.dockerignore' ||
+      normalized === '/firebase-applet-config.json';
+
+    const isSensitiveExtension = /\.(env|bak|old|orig|tmp|swp|sql|log|pem|key|crt|cjs|sh)$/i.test(normalized);
+    const isBlockedJson =
+      normalized.endsWith('.json') &&
+      !normalized.startsWith('/api/') &&
+      !PUBLIC_JSON_ALLOWLIST.has(normalized);
+    const isHiddenDotFile =
+      /\/\./.test(normalized) && !normalized.startsWith('/.well-known/') && !normalized.startsWith('/@');
+
+    if (hasTraversal || isPrivatePrefix || isSensitiveExtension || isBlockedJson || isHiddenDotFile) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      return res.status(403).type('text/plain').send('Forbidden');
+    }
+
+    return next();
+  });
 
   // Global API rate limiting (relaxed in production/dev to prevent 429 blocks)
   const apiLimiter = rateLimit({
@@ -562,7 +630,25 @@ async function startServer() {
   };
 
   const supportTickets: SupportTicketRecord[] = [];
-  const ADMIN_PIPELINE_ROLES = ['FOUNDER', 'CO_FOUNDER', 'SUPER_ADMIN', 'ADMIN', 'RECEPTION'];
+  const ADMIN_PIPELINE_ROLES = ['FOUNDER', 'CO_FOUNDER', 'SUPER_ADMIN', 'ADMIN', 'RECEPTIONIST', 'RECEPTION'];
+  const STAFF_SYNC_ROLES = ['FOUNDER', 'CO_FOUNDER', 'SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'COUNSELLOR', 'RECEPTIONIST', 'RECEPTION', 'TEACHER'];
+  const ADMIN_ONLY_ROLES = ['FOUNDER', 'CO_FOUNDER', 'SUPER_ADMIN', 'ADMIN'];
+  const PUBLIC_SYNC_READ_COLLECTIONS = new Set([
+    'study_materials',
+    'blogs',
+    'classes',
+    'courses',
+    'batches',
+    'founders',
+    'gallery',
+    'teachers',
+    'toppers',
+    'testimonials',
+  ]);
+  const ADMIN_SYNC_COLLECTIONS = new Set([
+    'users',
+    'audit_logs',
+  ]);
 
   const mergeByIdSorted = <T extends { id: string; timestamp?: string; createdAt?: string; date?: string }>(
     ...lists: T[][]
@@ -607,12 +693,12 @@ async function startServer() {
   }): Promise<NotificationDispatchRecord> => {
     const timestamp = new Date().toISOString();
     const smtpStatus = getSmtpStatus();
-    const adminAlertEmail = process.env.ADMIN_ALERT_EMAIL || process.env.SMTP_USER || '';
+    const adminAlertEmail = process.env.ADMIN_ALERT_EMAIL || VERIFIED_DEFAULT_SENDER_EMAIL;
     const targetEmail =
-      params.eventType === 'ADMISSION_APPROVED'
+      params.eventType === 'ADMISSION_APPROVED' || params.eventType === 'ADMISSION_SUBMITTED'
         ? (isValidEmailAddress(params.recipientEmail) && !params.recipientEmail.endsWith('@sunshineclasses.net')
             ? params.recipientEmail
-            : '')
+            : (isValidEmailAddress(adminAlertEmail) ? adminAlertEmail : ''))
         : (isValidEmailAddress(adminAlertEmail) ? adminAlertEmail : '');
 
     let emailOutcome: NotificationDispatchRecord['channels']['email'];
@@ -631,19 +717,24 @@ async function startServer() {
         await EmailService.sendMail({
           to: targetEmail,
           subject: `[Sunshine Classes] ${params.title}`,
-          html: `<div style="font-family:sans-serif;max-width:560px;margin:0 auto;padding:20px;border:1px solid #e2e8f0;border-radius:10px;">
-            <h2 style="margin:0 0 8px;color:#0f172a;">${escapeHtml(params.title)}</h2>
-            <p style="margin:0 0 12px;color:#334155;font-size:14px;">${escapeHtml(params.summary)}</p>
-            <p style="margin:0;color:#64748b;font-size:12px;">Reference ID: ${escapeHtml(params.referenceId)} • ${escapeHtml(timestamp)}</p>
-          </div>`
+          workflow: params.eventType,
+          dedupKey: `${params.eventType}:${params.referenceId}`,
+          html: EmailService.buildStaffAlertHtml({
+            title: params.title,
+            summary: params.summary,
+            referenceId: params.referenceId,
+            timestamp
+          })
         });
-        emailOutcome = { status: 'SENT', detail: `Dispatched to ${targetEmail}` };
+        emailOutcome = { status: 'SENT', detail: 'Dispatched via configured Brevo provider.' };
       } catch (err: any) {
-        emailOutcome = { status: 'FAILED', detail: err?.message || 'SMTP send failed.' };
+        emailOutcome = { status: 'FAILED', detail: err?.message || 'Email dispatch failed.' };
       }
     }
 
-    const whatsappConfigured = Boolean(process.env.WHATSAPP_API_TOKEN || process.env.TWILIO_ACCOUNT_SID);
+    const whatsappConfigured = Boolean(
+      process.env.META_ACCESS_TOKEN || process.env.WHATSAPP_API_TOKEN || process.env.TWILIO_ACCOUNT_SID
+    );
     const record: NotificationDispatchRecord = {
       id: `disp-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       eventType: params.eventType,
@@ -663,11 +754,36 @@ async function startServer() {
     return record;
   };
 
-  // Synchronous startup hydration from private disk store (+ legacy public/data_store admissions seed)
+  // Synchronous startup hydration from private disk store only (never /public)
   try {
-    const publicAdmPath = path.join(process.cwd(), 'public', 'data_store', 'admissions.json');
-    if (fs.existsSync(publicAdmPath)) {
-      const parsed = JSON.parse(fs.readFileSync(publicAdmPath, 'utf-8'));
+    const privateUsersPath = path.join(process.cwd(), 'data_private', 'data_store', 'users.json');
+    if (fs.existsSync(privateUsersPath)) {
+      const parsedUsers = JSON.parse(fs.readFileSync(privateUsersPath, 'utf-8'));
+      const diskUsers: any[] = Array.isArray(parsedUsers)
+        ? parsedUsers
+        : Array.isArray(parsedUsers?.items)
+          ? parsedUsers.items
+          : [];
+      if (diskUsers.length > 0) {
+        if (!memoryStore['users']) memoryStore['users'] = {};
+        for (const u of diskUsers) {
+          const hash = u?.password_hash || u?.passwordHash || '';
+          if (u?.id && PasswordService.isBcryptHash(hash)) {
+            memoryStore['users'][u.id] = {
+              ...(memoryStore['users'][u.id] || {}),
+              ...u,
+              password_hash: hash,
+              passwordHash: hash,
+            };
+            delete memoryStore['users'][u.id].password;
+          }
+        }
+      }
+    }
+
+    const privateAdmPath = path.join(process.cwd(), 'data_private', 'data_store', 'admissions.json');
+    if (fs.existsSync(privateAdmPath)) {
+      const parsed = JSON.parse(fs.readFileSync(privateAdmPath, 'utf-8'));
       const legacyItems = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.items) ? parsed.items : []);
       if (legacyItems.length > 0) {
         if (!memoryStore['admissions']) memoryStore['admissions'] = {};
@@ -2661,14 +2777,14 @@ async function startServer() {
     }
   });
 
-  // Unified POST /api/students endpoint - delegates to single enrollment pipeline
-  app.post("/api/students", async (req, res) => {
+  // Unified POST /api/students endpoint - requires authenticated staff/admin
+  app.post("/api/students", actionLimiter, authMiddleware, roleMiddleware(ADMIN_PIPELINE_ROLES), async (req, res) => {
     req.url = "/api/admin/enroll-student";
     return app._router.handle(req, res);
   });
 
-  // POST /api/teachers - Single backend workflow for Teacher creation
-  app.post("/api/teachers", async (req, res) => {
+  // POST /api/teachers - Single backend workflow for Teacher creation (admin only)
+  app.post("/api/teachers", actionLimiter, authMiddleware, roleMiddleware(ADMIN_ONLY_ROLES), async (req, res) => {
     try {
       const { name, email, phone, qualification, specialty, batches, password } = req.body;
       const tName = name?.trim();
@@ -2748,11 +2864,12 @@ async function startServer() {
         transaction.set(doc(db, 'audit_logs', newAuditLog.id), newAuditLog);
       });
 
+      const { password: _tp, passwordHash: _tph, ...safeTeacherUser } = newUser;
       return res.status(201).json({
         status: "success",
         message: "Teacher account created successfully.",
         teacher: newTeacher,
-        user: newUser,
+        user: safeTeacherUser,
         username,
         defaultPass: passToUse
       });
@@ -2762,8 +2879,8 @@ async function startServer() {
     }
   });
 
-  // POST /api/admins - Single backend workflow for Admin creation
-  app.post("/api/admins", async (req, res) => {
+  // POST /api/admins - Single backend workflow for Admin creation (Super Admin / Founder only)
+  app.post("/api/admins", actionLimiter, authMiddleware, roleMiddleware(['FOUNDER', 'CO_FOUNDER', 'SUPER_ADMIN']), async (req, res) => {
     try {
       const { name, email, phone, username: customUsername, password } = req.body;
       const aName = name?.trim() || 'Admin User';
@@ -2826,11 +2943,12 @@ async function startServer() {
         transaction.set(doc(db, 'audit_logs', newAuditLog.id), newAuditLog);
       });
 
+      const { password: _ap, passwordHash: _aph, ...safeAdminUser } = newUser;
       return res.status(201).json({
         status: "success",
         message: "Admin account created successfully.",
         admin: newAdmin,
-        user: newUser,
+        user: safeAdminUser,
         username,
         defaultPass: passToUse
       });
@@ -2840,8 +2958,8 @@ async function startServer() {
     }
   });
 
-  // POST /api/receptionists - Single backend workflow for Receptionist creation
-  app.post("/api/receptionists", async (req, res) => {
+  // POST /api/receptionists - Single backend workflow for Receptionist creation (admin only)
+  app.post("/api/receptionists", actionLimiter, authMiddleware, roleMiddleware(ADMIN_ONLY_ROLES), async (req, res) => {
     try {
       const { name, email, phone, password } = req.body;
       const rName = name?.trim() || 'Desk Receptionist';
@@ -2903,11 +3021,12 @@ async function startServer() {
         transaction.set(doc(db, 'audit_logs', newAuditLog.id), newAuditLog);
       });
 
+      const { password: _rp, passwordHash: _rph, ...safeReceptionUser } = newUser;
       return res.status(201).json({
         status: "success",
         message: "Receptionist account created successfully.",
         receptionist: newReceptionist,
-        user: newUser,
+        user: safeReceptionUser,
         username,
         defaultPass: passToUse
       });
@@ -3030,7 +3149,7 @@ async function startServer() {
   });
 
   // --- Phase 3.1 Admissions Module REST APIs ---
-  app.post("/api/admissions", authMiddleware, async (req: AuthenticatedRequest, res) => {
+  app.post("/api/admissions", actionLimiter, authMiddleware, roleMiddleware(ADMIN_PIPELINE_ROLES), async (req: AuthenticatedRequest, res) => {
     return AdmissionController.create(req, res, db);
   });
 
@@ -3046,11 +3165,11 @@ async function startServer() {
     return AdmissionController.getById(req, res, db);
   });
 
-  app.put("/api/admissions/:id", authMiddleware, async (req: AuthenticatedRequest, res) => {
+  app.put("/api/admissions/:id", actionLimiter, authMiddleware, roleMiddleware(ADMIN_PIPELINE_ROLES), async (req: AuthenticatedRequest, res) => {
     return AdmissionController.update(req, res, db);
   });
 
-  app.delete("/api/admissions/:id", authMiddleware, async (req: AuthenticatedRequest, res) => {
+  app.delete("/api/admissions/:id", actionLimiter, authMiddleware, roleMiddleware(ADMIN_ONLY_ROLES), async (req: AuthenticatedRequest, res) => {
     return AdmissionController.remove(req, res, db);
   });
 
@@ -3841,8 +3960,10 @@ How can I help you towards your academic success today? Feel free to ask!`;
         to,
         subject,
         html: htmlContent,
+        workflow: type === "receipt" ? "FEE_RECEIPT" : "FEE_REMINDER",
+        dedupKey: type === "receipt" ? String(receiptId || '') : undefined,
         attachments: Array.isArray(attachments) ? attachments : undefined,
-        allowEtherealFallback: process.env.SMTP_ALLOW_ETHEREAL !== 'false',
+        allowEtherealFallback: process.env.NODE_ENV !== 'production' && process.env.SMTP_ALLOW_ETHEREAL === 'true',
       });
 
       res.json({
@@ -4024,11 +4145,11 @@ How can I help you towards your academic success today? Feel free to ask!`;
     }
   });
 
-  // 1.6b Unified Supabase Storage File Upload API (Multipart + Base64 with Sharp Compression)
-  app.post("/api/storage/upload", storageUpload.single("file"), async (req: any, res: any) => {
+  // 1.6b Unified Supabase Storage File Upload API (Authenticated staff only)
+  app.post("/api/storage/upload", actionLimiter, authMiddleware, roleMiddleware(STAFF_SYNC_ROLES), storageUpload.single("file"), async (req: any, res: any) => {
     try {
-      const bucket = req.body?.bucket || "sunshine-media";
-      const folder = req.body?.folder || "";
+      const bucket = String(req.body?.bucket || "sunshine-media").replace(/[^a-zA-Z0-9_-]/g, "");
+      const folder = String(req.body?.folder || "").replace(/\.\./g, "").replace(/\\/g, "/").replace(/^\/+/, "");
       
       let rawBuffer: Buffer;
       let originalSize: number;
@@ -4104,12 +4225,19 @@ How can I help you towards your academic success today? Feel free to ask!`;
         storagePath = data?.path || filePath;
       } catch (storageErr: any) {
         console.warn("[Supabase Storage API] Remote upload error, saving to local public uploads store:", storageErr?.message || storageErr);
-        const uploadsBase = path.join(process.cwd(), "public", "uploads", cleanFolder);
+        const uploadsRoot = path.resolve(process.cwd(), "public", "uploads");
+        const uploadsBase = path.resolve(uploadsRoot, cleanFolder);
+        if (!uploadsBase.startsWith(uploadsRoot + path.sep) && uploadsBase !== uploadsRoot) {
+          return res.status(400).json({ success: false, error: "Invalid upload folder path." });
+        }
         if (!fs.existsSync(uploadsBase)) {
           fs.mkdirSync(uploadsBase, { recursive: true });
         }
         const localFileName = `${Date.now()}_${cleanName}`;
-        const localFilePath = path.join(uploadsBase, localFileName);
+        const localFilePath = path.resolve(uploadsBase, localFileName);
+        if (!localFilePath.startsWith(uploadsBase + path.sep)) {
+          return res.status(400).json({ success: false, error: "Invalid upload file path." });
+        }
         fs.writeFileSync(localFilePath, buffer);
         publicUrl = `/uploads/${cleanFolder}${localFileName}`;
         storagePath = `${cleanFolder}${localFileName}`;
@@ -4132,15 +4260,15 @@ How can I help you towards your academic success today? Feel free to ask!`;
     }
   });
 
-  // 1.6c Unified Supabase Storage File Deletion API
-  app.post("/api/storage/delete", async (req, res) => {
+  // 1.6c Unified Supabase Storage File Deletion API (Authenticated staff/admin only)
+  app.post("/api/storage/delete", actionLimiter, authMiddleware, roleMiddleware(ADMIN_PIPELINE_ROLES), async (req, res) => {
     try {
-      const { path, bucket = "sunshine-media" } = req.body;
-      if (!path) {
-        return res.status(400).json({ success: false, error: "path is required." });
+      const { path: targetPath, bucket = "sunshine-media" } = req.body;
+      if (!targetPath || typeof targetPath !== 'string' || targetPath.includes('..')) {
+        return res.status(400).json({ success: false, error: "A valid storage path is required." });
       }
 
-      const { error } = await serverSupabase.storage.from(bucket).remove([path]);
+      const { error } = await serverSupabase.storage.from(bucket).remove([targetPath]);
       if (error) {
         console.error("[Supabase Storage API] Remove error:", error);
         return res.status(500).json({ success: false, error: error.message });
@@ -4153,8 +4281,8 @@ How can I help you towards your academic success today? Feel free to ask!`;
     }
   });
 
-  // 1.6d Unified Persistent Server Sync API (Prevents Permission Denied & Keeps Deletions Permanent)
-  const syncStoreDir = path.join(process.cwd(), "public", "data_store");
+  // 1.6d Unified Persistent Server Sync API (Stored outside /public in data_private/data_store)
+  const syncStoreDir = path.join(process.cwd(), "data_private", "data_store");
   if (!fs.existsSync(syncStoreDir)) {
     fs.mkdirSync(syncStoreDir, { recursive: true });
   }
@@ -4258,7 +4386,7 @@ How can I help you towards your academic success today? Feel free to ask!`;
     "payment_notifications"
   ];
 
-  // Auto-synchronize and ensure all collections exist in public/data_store
+  // Auto-synchronize and ensure all collections exist in data_private/data_store
   try {
     for (const col of ALL_SYNC_COLLECTIONS) {
       readSyncCollection(col);
@@ -4267,7 +4395,7 @@ How can I help you towards your academic success today? Feel free to ask!`;
     console.warn("[Sync Server] Initialization warning:", initErr);
   }
 
-  app.post("/api/sync/reconcile-all", async (_req, res) => {
+  app.post("/api/sync/reconcile-all", actionLimiter, authMiddleware, roleMiddleware(STAFF_SYNC_ROLES), async (_req, res) => {
     try {
       const summary: Record<string, number> = {};
       for (const col of ALL_SYNC_COLLECTIONS) {
@@ -4285,7 +4413,7 @@ How can I help you towards your academic success today? Feel free to ask!`;
     }
   });
 
-  app.get("/api/sync-status", async (_req, res) => {
+  app.get("/api/sync-status", authMiddleware, roleMiddleware(STAFF_SYNC_ROLES), async (_req, res) => {
     try {
       const summary: Record<string, { initialized: boolean; count: number }> = {};
       for (const col of ALL_SYNC_COLLECTIONS) {
@@ -4440,7 +4568,24 @@ How can I help you towards your academic success today? Feel free to ask!`;
     }
   };
 
-  app.get("/api/sync/:collection", async (req, res) => {
+  app.get("/api/sync/:collection", async (req: AuthenticatedRequest, res, next) => {
+    const col = String(req.params.collection || '').trim();
+    if (PUBLIC_SYNC_READ_COLLECTIONS.has(col)) {
+      return next();
+    }
+    return authMiddleware(req, res, () => {
+      const userRole = String(req.user?.role || '').toUpperCase().replace('-', '_');
+      if (ADMIN_SYNC_COLLECTIONS.has(col) && !ADMIN_ONLY_ROLES.includes(userRole)) {
+        return res.status(403).json({ success: false, error: 'Forbidden: Administrator access required.' });
+      }
+      if (col === 'admissions' || col === 'inquiries' || col === 'payment_notifications') {
+        if (!ADMIN_PIPELINE_ROLES.includes(userRole) && userRole !== 'ACCOUNTANT') {
+          return res.status(403).json({ success: false, error: 'Forbidden: Staff access required.' });
+        }
+      }
+      return next();
+    });
+  }, async (req: AuthenticatedRequest, res) => {
     try {
       const col = req.params.collection;
       const store = readSyncCollection(col);
@@ -4467,18 +4612,27 @@ How can I help you towards your academic success today? Feel free to ask!`;
         });
       }
 
+      let safeItems = store.items;
+      if (col === 'users' && Array.isArray(store.items)) {
+        safeItems = store.items.map(({ password: _p, passwordHash: _ph, password_hash: _ph2, ...rest }: any) => rest);
+      }
+
       return res.json({
         success: true,
         collection: col,
         initialized: store.initialized,
-        data: store.items
+        data: safeItems
       });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
     }
   });
 
-  app.post("/api/sync/:collection", async (req, res) => {
+  app.post("/api/sync/:collection", actionLimiter, authMiddleware, (req: AuthenticatedRequest, res, next) => {
+    const col = String(req.params.collection || '').trim();
+    const required = ADMIN_SYNC_COLLECTIONS.has(col) ? ADMIN_ONLY_ROLES : STAFF_SYNC_ROLES;
+    return roleMiddleware(required)(req, res, next);
+  }, async (req: AuthenticatedRequest, res) => {
     try {
       const col = req.params.collection;
       const { docId, data, merge = true, items } = req.body;
@@ -4562,7 +4716,11 @@ How can I help you towards your academic success today? Feel free to ask!`;
     }
   });
 
-  app.delete("/api/sync/:collection/:docId", async (req, res) => {
+  app.delete("/api/sync/:collection/:docId", actionLimiter, authMiddleware, (req: AuthenticatedRequest, res, next) => {
+    const col = String(req.params.collection || '').trim();
+    const required = ADMIN_SYNC_COLLECTIONS.has(col) ? ADMIN_ONLY_ROLES : STAFF_SYNC_ROLES;
+    return roleMiddleware(required)(req, res, next);
+  }, async (req: AuthenticatedRequest, res) => {
     try {
       const col = req.params.collection;
       const docId = String(req.params.docId);
@@ -4608,7 +4766,11 @@ How can I help you towards your academic success today? Feel free to ask!`;
     }
   });
 
-  app.post("/api/sync/:collection/batch-delete", async (req, res) => {
+  app.post("/api/sync/:collection/batch-delete", actionLimiter, authMiddleware, (req: AuthenticatedRequest, res, next) => {
+    const col = String(req.params.collection || '').trim();
+    const required = ADMIN_SYNC_COLLECTIONS.has(col) ? ADMIN_ONLY_ROLES : STAFF_SYNC_ROLES;
+    return roleMiddleware(required)(req, res, next);
+  }, async (req: AuthenticatedRequest, res) => {
     try {
       const col = req.params.collection;
       const { docIds } = req.body;
@@ -4839,11 +5001,17 @@ How can I help you towards your academic success today? Feel free to ask!`;
       const token = req.query["hub.verify_token"] || (req.query.hub as any)?.verify_token;
       const challenge = req.query["hub.challenge"] || (req.query.hub as any)?.challenge;
 
-      console.log(`[WhatsApp Webhook Verification] Mode: ${mode}, Token: ${token}, Challenge: ${challenge}`);
-
-      // We accept any verification challenge request to make integration 100% painless for the user!
+      const expectedVerifyToken = (process.env.META_VERIFY_TOKEN || process.env.WEBHOOK_VERIFY_TOKEN || '').trim();
       if (mode === "subscribe" && challenge) {
-        console.log("[WhatsApp Webhook Verification] Successfully verified webhook connection handshake.");
+        if (!expectedVerifyToken) {
+          return res.status(503).type("text/plain").send("Webhook verify token not configured.");
+        }
+        const providedBuf = Buffer.from(String(token || ''));
+        const expectedBuf = Buffer.from(expectedVerifyToken);
+        const matches = providedBuf.length === expectedBuf.length && crypto.timingSafeEqual(providedBuf, expectedBuf);
+        if (!matches) {
+          return res.status(403).type("text/plain").send("Forbidden");
+        }
         res.setHeader("Content-Type", "text/plain");
         return res.status(200).send(String(challenge));
       }
@@ -5414,8 +5582,9 @@ Sunshine Classes — *Excellence in Education* ☀️`;
     });
   } else {
     console.log("[Server] Starting in PRODUCTION mode (serving compiled assets + SSR SEO injection)...");
-    const isBundled = __dirname.endsWith("dist") || __dirname.includes("/dist");
-    const distPath = isBundled ? __dirname : path.join(process.cwd(), "dist");
+    const runtimeDir = typeof __dirname !== "undefined" ? __dirname : "";
+    const isBundled = runtimeDir.endsWith("dist") || runtimeDir.includes("/dist");
+    const distPath = isBundled ? runtimeDir : path.join(process.cwd(), "dist");
     console.log(`[Server] Production Assets Path: "${distPath}"`);
     
     // Serve hashed assets with immutable 1-year caching
@@ -5585,7 +5754,7 @@ Sunshine Classes — *Excellence in Education* ☀️`;
   // ============================================================================
   // Email Activation & Verification Endpoints
   // ============================================================================
-  const ACTIVATION_SECRET = process.env.ACTIVATION_JWT_SECRET || process.env.JWT_SECRET || "sunshine_activation_secret_key_2026";
+  const ACTIVATION_SECRET = process.env.ACTIVATION_JWT_SECRET || JWT_SECRET;
 
   // Helper to generate HMAC token
   function createActivationToken(uid: string, email: string): string {
@@ -5621,41 +5790,40 @@ Sunshine Classes — *Excellence in Education* ☀️`;
     }
   }
 
-  // Endpoint 1: Generate activation token and dispatch email
-  app.post("/api/generate-activation-link", async (req, res) => {
+  // Endpoint 1: Generate activation token and dispatch email (Authenticated staff/admin only)
+  app.post("/api/generate-activation-link", actionLimiter, authMiddleware, roleMiddleware(ADMIN_PIPELINE_ROLES), async (req: AuthenticatedRequest, res) => {
     try {
       const { uid, email, name } = req.body || {};
-      if (!uid || !email) {
-        return res.status(400).json({ error: "uid and email are required" });
+      if (!uid || !email || !isValidEmailAddress(email)) {
+        return res.status(400).json({ error: "Valid uid and email are required" });
       }
 
-      const token = createActivationToken(uid, email);
-      const appDomain = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
+      const token = createActivationToken(String(uid), String(email).trim());
+      const appDomain = process.env.APP_URL || process.env.VITE_SITE_URL || `${req.protocol}://${req.get('host')}`;
       const activationUrl = `${appDomain}/api/activate-account?token=${encodeURIComponent(token)}`;
 
-      // Dispatch account activation email via shared Brevo SMTP service when configured
+      // Dispatch account activation email via shared Brevo SMTP/API service when configured
       let emailSent = false;
-      if (getSmtpStatus().configured && isValidEmailAddress(email)) {
+      if (getSmtpStatus().configured) {
         try {
           await EmailService.sendAccountActivationEmail({
-            to: email,
+            to: String(email).trim(),
             name,
             activationUrl,
           });
           emailSent = true;
-        } catch (mErr: any) {
-          console.warn("[Server] SMTP activation email notice:", mErr?.message);
+        } catch {
+          console.warn("[Server] Activation email delivery failed.");
         }
       }
 
-      res.json({
+      return res.json({
         success: true,
-        activationUrl,
-        token,
-        emailSent
+        emailSent,
+        ...(emailSent ? {} : { message: "Email provider not configured; activation email was not sent." }),
       });
     } catch (err: any) {
-      res.status(500).json({ error: err.message || "Failed to generate activation link" });
+      return res.status(500).json({ error: err.message || "Failed to generate activation link" });
     }
   });
 

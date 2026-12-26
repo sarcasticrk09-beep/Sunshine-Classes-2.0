@@ -1,0 +1,38 @@
+{
+  "initialized": true,
+  "items": [
+    {
+      "id": "notif-sub-1",
+      "studentId": "s2",
+      "studentName": "Priya Mishra",
+      "title": "Fee Payment Due Soon",
+      "content": "Dear Priya Mishra, your monthly subscription fee of ₹1200 for Class 10 - Evening Stars is due on 2026-06-25.",
+      "date": "2026-06-18",
+      "type": "REMINDER_7_DAYS",
+      "status": "SENT",
+      "channel": "DASHBOARD"
+    },
+    {
+      "id": "notif-sub-2",
+      "studentId": "s2",
+      "studentName": "Priya Mishra",
+      "title": "Urgent: Subscription Overdue",
+      "content": "Dear Priya Mishra, your monthly fee is overdue since 2026-06-25. Please pay soon to avoid service expiry!",
+      "date": "2026-06-26",
+      "type": "REMINDER_OVERDUE",
+      "status": "SENT",
+      "channel": "DASHBOARD"
+    },
+    {
+      "id": "notif-sub-3",
+      "studentId": "s3",
+      "studentName": "Aditya Gupta",
+      "title": "Subscription EXPIRED",
+      "content": "Dear Aditya Gupta, your subscription has EXPIRED since 2026-06-20 (grace period over). Standard resources are now locked until payment.",
+      "date": "2026-06-21",
+      "type": "REMINDER_OVERDUE",
+      "status": "SENT",
+      "channel": "DASHBOARD"
+    }
+  ]
+}

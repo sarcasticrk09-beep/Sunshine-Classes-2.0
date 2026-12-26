@@ -1,4 +1,4 @@
-import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { supabase, isSupabaseConfigured, getCachedAccessToken } from "../lib/supabase";
 import { safeSetItem, safeGetItem, safeRemoveItem } from "../utils/safeLocalStorage";
 import {
   SEED_USERS,
@@ -71,6 +71,15 @@ export type SyncErrorListener = (event: SyncErrorEvent) => void;
 // Helper to determine if a string is a valid PostgreSQL UUID
 export const isPostgresUUID = (val: any): boolean =>
   typeof val === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val.trim());
+
+function getSyncAuthHeaders(extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = { ...(extra || {}) };
+  const token = getCachedAccessToken();
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+  return headers;
+}
 
 /**
  * Checks if an error is a benign offline, network unreachable, CORS, or schema-cache fallback condition.
@@ -586,7 +595,9 @@ class SyncServiceClass {
           if (typeof window !== 'undefined') {
             if (tx.type === 'delete') {
               const res = await fetch(`/api/sync/${encodeURIComponent(tx.collectionName)}/${encodeURIComponent(tx.docId)}`, {
-                method: 'DELETE'
+                method: 'DELETE',
+                credentials: 'include',
+                headers: getSyncAuthHeaders()
               });
               if (!res.ok && res.status >= 500) {
                 throw new Error(`Server sync delete error HTTP ${res.status}`);
@@ -594,7 +605,8 @@ class SyncServiceClass {
             } else if (tx.type === 'replace') {
               const res = await fetch(`/api/sync/${encodeURIComponent(tx.collectionName)}`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                headers: getSyncAuthHeaders({ 'Content-Type': 'application/json' }),
                 body: JSON.stringify({ items: tx.payload })
               });
               if (!res.ok && res.status >= 500) {
@@ -603,7 +615,8 @@ class SyncServiceClass {
             } else {
               const res = await fetch(`/api/sync/${encodeURIComponent(tx.collectionName)}`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                headers: getSyncAuthHeaders({ 'Content-Type': 'application/json' }),
                 body: JSON.stringify({ docId: tx.docId, data: tx.payload, merge: true })
               });
               if (!res.ok && res.status >= 500) {
@@ -1191,7 +1204,10 @@ class SyncServiceClass {
 
       try {
         if (typeof window !== 'undefined') {
-          const res = await fetch(`/api/sync/${encodeURIComponent(collectionName)}`);
+          const res = await fetch(`/api/sync/${encodeURIComponent(collectionName)}`, {
+            credentials: 'include',
+            headers: getSyncAuthHeaders()
+          });
           if (res.ok) {
             const payload = await res.json();
             if (payload.success && Array.isArray(payload.data)) {
@@ -1256,7 +1272,10 @@ class SyncServiceClass {
     // 1. First, check persistent server sync API
     try {
       if (typeof window !== 'undefined') {
-        const res = await fetch(`/api/sync/${encodeURIComponent(collectionName)}`);
+        const res = await fetch(`/api/sync/${encodeURIComponent(collectionName)}`, {
+          credentials: 'include',
+          headers: getSyncAuthHeaders()
+        });
         if (res.ok) {
           const payload = await res.json();
           if (payload.success && Array.isArray(payload.data)) {
@@ -1548,7 +1567,11 @@ class SyncServiceClass {
 
     try {
       if (typeof window !== 'undefined') {
-        const res = await fetch('/api/sync/reconcile-all', { method: 'POST' });
+        const res = await fetch('/api/sync/reconcile-all', {
+          method: 'POST',
+          credentials: 'include',
+          headers: getSyncAuthHeaders()
+        });
         if (res.ok) {
           await this.flushTransactionLog();
           for (const col of collections) {

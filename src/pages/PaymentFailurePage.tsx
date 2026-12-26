@@ -116,7 +116,7 @@ export const PaymentFailurePage: React.FC = () => {
             <div className="text-[11px] space-y-1">
               <span className="font-black text-amber-800 dark:text-amber-300 block">Can't pay online? Pay in cash or via reception QR:</span>
               <p className="text-amber-700 dark:text-amber-400/90 leading-relaxed">
-                Parents and students can pay tuition fees directly at our Pihani campus counter from 08:00 AM to 06:30 PM, Monday through Saturday.
+                Parents and students can pay tuition fees directly at our Pihani campus counter from 10:00 AM to 07:00 PM, Monday through Sunday.
               </p>
             </div>
           </div>

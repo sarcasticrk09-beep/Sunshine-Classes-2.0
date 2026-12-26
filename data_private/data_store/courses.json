@@ -1,0 +1,71 @@
+{
+  "initialized": true,
+  "items": [
+    {
+      "id": "c1",
+      "name": "Class 10 Board Specialists (Math, Science, English)",
+      "subjects": [
+        "Mathematics",
+        "Science (Phy/Chem/Bio)",
+        "English Literature & Grammar",
+        "Social Studies"
+      ],
+      "duration": "1 Year (Full Session)",
+      "features": [
+        "Weekly Doubt Clearing",
+        "Chapter-wise MCQ Tests",
+        "Previous 10 Years Board Papers",
+        "NCERT-Based Deep Dives"
+      ],
+      "fees": 1200
+    },
+    {
+      "id": "c2",
+      "name": "Class 9 Foundation Course (Science & Math focus)",
+      "subjects": [
+        "Mathematics",
+        "Science",
+        "English"
+      ],
+      "duration": "1 Year (Full Session)",
+      "features": [
+        "Strong concept building",
+        "Bi-weekly tests",
+        "Daily revision notes",
+        "Parent monthly meetups"
+      ],
+      "fees": 1000
+    },
+    {
+      "id": "c3",
+      "name": "Classes 5 to 8 Apex Learning",
+      "subjects": [
+        "Mathematics",
+        "Science",
+        "English",
+        "Sanskrit/Hindi"
+      ],
+      "duration": "1 Year",
+      "features": [
+        "Interactive modules",
+        "Doubt clinics",
+        "Regular assessment reports"
+      ],
+      "fees": 700
+    },
+    {
+      "id": "c4",
+      "name": "Classes 1 to 4 Junior Sunshine",
+      "subjects": [
+        "All Primary Subjects (NCERT)"
+      ],
+      "duration": "1 Year",
+      "features": [
+        "Special attention",
+        "Interactive homework",
+        "Creative writing classes"
+      ],
+      "fees": 500
+    }
+  ]
+}

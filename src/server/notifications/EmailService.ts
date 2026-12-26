@@ -1,9 +1,17 @@
+import crypto from 'crypto';
 import nodemailer, { Transporter } from 'nodemailer';
 import { EMAIL_REGEX } from '../../utils/authValidation';
+import { upsertPrivateItem } from '../shared/privateStore';
 
 const DEFAULT_BREVO_HOST = 'smtp-relay.brevo.com';
 const DEFAULT_BREVO_PORT = 587;
-const DEFAULT_FROM = 'Sunshine Classes <no-reply@sunshineclasses.net>';
+export const VERIFIED_DEFAULT_SENDER_EMAIL = 'sunshineclassespihani@gmail.com';
+const DEFAULT_FROM = `Sunshine Classes <${VERIFIED_DEFAULT_SENDER_EMAIL}>`;
+
+const DEDUP_WINDOW_MS = 5 * 60 * 1000;
+const recentSendMap = new Map<string, { messageId: string; sentAt: number }>();
+
+export type EmailProvider = 'brevo_smtp' | 'brevo_api' | 'custom_smtp' | 'ethereal';
 
 export interface SmtpConfig {
   host: string;
@@ -12,18 +20,27 @@ export interface SmtpConfig {
   user: string;
   pass: string;
   from: string;
+  fromName: string;
+  fromEmail: string;
+  brevoApiKey: string;
+  smtpConfigured: boolean;
+  apiConfigured: boolean;
   configured: boolean;
 }
 
 export interface SmtpStatus {
   configured: boolean;
-  provider: 'brevo' | 'custom_smtp' | 'unconfigured';
+  smtpConfigured: boolean;
+  apiConfigured: boolean;
+  provider: 'brevo' | 'brevo_api' | 'custom_smtp' | 'unconfigured';
   host: string;
   port: number;
   secure: boolean;
   from: string;
   hasUser: boolean;
   hasPass: boolean;
+  hasBrevoApiKey: boolean;
+  etherealAllowed: boolean;
 }
 
 export interface MailAttachment {
@@ -35,9 +52,22 @@ export interface MailAttachment {
 export interface SendMailResult {
   success: boolean;
   messageId: string;
-  provider: 'brevo' | 'custom_smtp' | 'ethereal';
+  provider: EmailProvider;
   isEthereal: boolean;
   previewUrl: string | null;
+  deduplicated?: boolean;
+}
+
+export interface EmailAuditEntry {
+  id: string;
+  workflow: string;
+  toMasked: string;
+  subject: string;
+  provider: string;
+  status: 'SENT' | 'FAILED' | 'DEDUPLICATED' | 'SKIPPED_UNCONFIGURED';
+  messageId?: string;
+  error?: string;
+  timestamp: string;
 }
 
 export function escapeHtml(value: unknown): string {
@@ -51,6 +81,41 @@ export function escapeHtml(value: unknown): string {
 
 function sanitizeHeaderValue(value: string): string {
   return value.replace(/[\r\n]+/g, ' ').trim();
+}
+
+function sanitizeErrorText(raw: unknown): string {
+  const msg = String((raw as any)?.message || raw || 'Unknown email error');
+  return msg
+    .replace(/https?:\/\/\S+/gi, '[redacted-url]')
+    .replace(/(token|key|pass|secret|password|authorization)=[^\s&]+/gi, '$1=[redacted]')
+    .slice(0, 240);
+}
+
+function maskEmail(email: string): string {
+  const trimmed = String(email || '').trim();
+  const at = trimmed.indexOf('@');
+  if (at <= 1) return '***';
+  return `${trimmed[0]}***${trimmed.slice(at)}`;
+}
+
+function parseFromIdentity(rawFrom: string): { from: string; fromName: string; fromEmail: string } {
+  const clean = sanitizeHeaderValue(rawFrom || DEFAULT_FROM);
+  const match = clean.match(/^(.*?)<([^>]+)>$/);
+  if (match) {
+    const name = match[1].replace(/^["']|["']$/g, '').trim() || 'Sunshine Classes';
+    const email = match[2].trim();
+    if (EMAIL_REGEX.test(email)) {
+      return { from: `${name} <${email}>`, fromName: name, fromEmail: email };
+    }
+  }
+  if (EMAIL_REGEX.test(clean)) {
+    return { from: `Sunshine Classes <${clean}>`, fromName: 'Sunshine Classes', fromEmail: clean };
+  }
+  return {
+    from: DEFAULT_FROM,
+    fromName: 'Sunshine Classes',
+    fromEmail: VERIFIED_DEFAULT_SENDER_EMAIL,
+  };
 }
 
 export function isValidEmailAddress(email: unknown): email is string {
@@ -67,28 +132,58 @@ export function getSmtpConfig(): SmtpConfig {
   const secure = process.env.SMTP_SECURE === 'true' || port === 465;
   const user = sanitizeHeaderValue(process.env.SMTP_USER || process.env.BREVO_SMTP_LOGIN || '');
   const pass = (process.env.SMTP_PASS || process.env.BREVO_SMTP_KEY || '').trim();
-  const from = sanitizeHeaderValue(process.env.SMTP_FROM || DEFAULT_FROM);
-  const configured = Boolean(user && pass);
+  const brevoApiKey = (process.env.BREVO_API_KEY || '').trim();
+  const parsedFrom = parseFromIdentity(process.env.SMTP_FROM || DEFAULT_FROM);
+  const smtpConfigured = Boolean(user && pass);
+  const apiConfigured = Boolean(brevoApiKey);
 
-  return { host, port, secure, user, pass, from, configured };
+  return {
+    host,
+    port,
+    secure,
+    user,
+    pass,
+    from: parsedFrom.from,
+    fromName: parsedFrom.fromName,
+    fromEmail: parsedFrom.fromEmail,
+    brevoApiKey,
+    smtpConfigured,
+    apiConfigured,
+    configured: smtpConfigured || apiConfigured,
+  };
 }
 
 export function isSmtpConfigured(): boolean {
   return getSmtpConfig().configured;
 }
 
+export function isEtherealPermitted(): boolean {
+  return process.env.NODE_ENV !== 'production' && process.env.SMTP_ALLOW_ETHEREAL === 'true';
+}
+
 export function getSmtpStatus(): SmtpStatus {
   const cfg = getSmtpConfig();
-  const isBrevo = cfg.host.toLowerCase().includes('brevo.com') || cfg.host.toLowerCase().includes('sendinblue.com');
+  const isBrevoHost =
+    cfg.host.toLowerCase().includes('brevo.com') || cfg.host.toLowerCase().includes('sendinblue.com');
+  let provider: SmtpStatus['provider'] = 'unconfigured';
+  if (cfg.smtpConfigured) {
+    provider = isBrevoHost ? 'brevo' : 'custom_smtp';
+  } else if (cfg.apiConfigured) {
+    provider = 'brevo_api';
+  }
   return {
     configured: cfg.configured,
-    provider: cfg.configured ? (isBrevo ? 'brevo' : 'custom_smtp') : 'unconfigured',
+    smtpConfigured: cfg.smtpConfigured,
+    apiConfigured: cfg.apiConfigured,
+    provider,
     host: cfg.host,
     port: cfg.port,
     secure: cfg.secure,
     from: cfg.from,
     hasUser: Boolean(cfg.user),
     hasPass: Boolean(cfg.pass),
+    hasBrevoApiKey: cfg.apiConfigured,
+    etherealAllowed: isEtherealPermitted(),
   };
 }
 
@@ -97,6 +192,7 @@ function createTransporter(cfg: SmtpConfig): Transporter {
     host: cfg.host,
     port: cfg.port,
     secure: cfg.secure,
+    requireTLS: !cfg.secure && cfg.port === 587,
     auth: {
       user: cfg.user,
       pass: cfg.pass,
@@ -107,10 +203,131 @@ function createTransporter(cfg: SmtpConfig): Transporter {
   });
 }
 
-function getProviderLabel(cfg: SmtpConfig): 'brevo' | 'custom_smtp' {
+function getSmtpProviderLabel(cfg: SmtpConfig): 'brevo_smtp' | 'custom_smtp' {
   return cfg.host.toLowerCase().includes('brevo.com') || cfg.host.toLowerCase().includes('sendinblue.com')
-    ? 'brevo'
+    ? 'brevo_smtp'
     : 'custom_smtp';
+}
+
+function writeEmailAudit(entry: Omit<EmailAuditEntry, 'id' | 'timestamp'>): void {
+  try {
+    upsertPrivateItem<EmailAuditEntry>(
+      'email_audit_logs',
+      {
+        id: `eml-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        timestamp: new Date().toISOString(),
+        ...entry,
+      },
+      500
+    );
+  } catch {
+    // Non-blocking audit persistence
+  }
+}
+
+function computeDedupKey(to: string, subject: string, workflow: string, explicitKey?: string): string {
+  return crypto
+    .createHash('sha256')
+    .update(`${workflow}|${to.trim().toLowerCase()}|${subject.trim().toLowerCase()}|${explicitKey || ''}`)
+    .digest('hex');
+}
+
+function checkAndPruneDedup(key: string): string | null {
+  const now = Date.now();
+  for (const [k, v] of recentSendMap.entries()) {
+    if (now - v.sentAt > DEDUP_WINDOW_MS) {
+      recentSendMap.delete(k);
+    }
+  }
+  const hit = recentSendMap.get(key);
+  return hit ? hit.messageId : null;
+}
+
+function wrapBrandedLayout(title: string, badge: string, innerHtml: string, footerNote?: string): string {
+  return `
+    <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+      <div style="background:#1e3a8a;padding:20px 24px;text-align:center;">
+        <h1 style="margin:0;color:#ffffff;font-size:20px;font-weight:800;letter-spacing:0.5px;">SUNSHINE CLASSES</h1>
+        <p style="margin:4px 0 0;color:#fbbf24;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;">${escapeHtml(badge)}</p>
+      </div>
+      <div style="padding:24px;color:#334155;font-size:14px;line-height:1.6;">
+        <h2 style="margin:0 0 14px;color:#0f172a;font-size:17px;">${escapeHtml(title)}</h2>
+        ${innerHtml}
+      </div>
+      <div style="background:#f8fafc;border-top:1px solid #e2e8f0;padding:16px 24px;text-align:center;font-size:11px;color:#64748b;line-height:1.5;">
+        ${footerNote ? `<p style="margin:0 0 6px;">${escapeHtml(footerNote)}</p>` : ''}
+        <p style="margin:0;font-weight:700;color:#1e3a8a;">Sunshine Classes, Mohalla Mishrana, Opp. Subhash Park, Pihani, Hardoi (UP) 241406</p>
+        <p style="margin:2px 0 0;">Call: +91 8707738284 | WhatsApp: +91 9161586254 | Office Hours: 10:00 AM–7:00 PM Daily</p>
+      </div>
+    </div>
+  `;
+}
+
+function htmlToPlainText(html: string): string {
+  return html
+    .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|tr|h1|h2|h3|li)>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+async function sendViaBrevoApi(
+  cfg: SmtpConfig,
+  payload: {
+    to: string;
+    subject: string;
+    html: string;
+    text: string;
+    attachments?: MailAttachment[];
+  }
+): Promise<string> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  try {
+    const body: Record<string, any> = {
+      sender: { name: cfg.fromName, email: cfg.fromEmail },
+      to: [{ email: payload.to }],
+      subject: payload.subject,
+      htmlContent: payload.html,
+      textContent: payload.text,
+    };
+    if (Array.isArray(payload.attachments) && payload.attachments.length > 0) {
+      body.attachment = payload.attachments.map((att) => ({
+        name: sanitizeHeaderValue(att.filename),
+        content: att.content,
+      }));
+    }
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'api-key': cfg.brevoApiKey,
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(`Brevo API HTTP ${res.status}: ${sanitizeErrorText(errText)}`);
+    }
+    const json = (await res.json().catch(() => ({}))) as { messageId?: string };
+    return String(json?.messageId || `brevo-api-${Date.now()}`);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function sleep(ms: number): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 export class EmailService {
@@ -121,21 +338,33 @@ export class EmailService {
       return {
         ok: false,
         status,
-        error: 'SMTP credentials (SMTP_USER and SMTP_PASS / BREVO_SMTP_KEY) are not configured in environment variables.',
+        error:
+          'Brevo SMTP credentials (SMTP_USER and SMTP_PASS / BREVO_SMTP_KEY) or BREVO_API_KEY are not configured.',
       };
     }
 
-    try {
-      const transporter = createTransporter(cfg);
-      await transporter.verify();
-      return { ok: true, status };
-    } catch (err: any) {
-      return {
-        ok: false,
-        status,
-        error: err?.message || 'SMTP handshake failed.',
-      };
+    if (cfg.smtpConfigured) {
+      try {
+        const transporter = createTransporter(cfg);
+        await transporter.verify();
+        return { ok: true, status };
+      } catch (err: any) {
+        if (cfg.apiConfigured) {
+          return {
+            ok: true,
+            status,
+            error: `SMTP check failed (${sanitizeErrorText(err)}), but BREVO_API_KEY fallback is configured.`,
+          };
+        }
+        return {
+          ok: false,
+          status,
+          error: sanitizeErrorText(err) || 'SMTP handshake failed.',
+        };
+      }
     }
+
+    return { ok: cfg.apiConfigured, status };
   }
 
   public static async sendMail(params: {
@@ -143,6 +372,8 @@ export class EmailService {
     subject: string;
     html: string;
     text?: string;
+    workflow?: string;
+    dedupKey?: string;
     attachments?: MailAttachment[];
     allowEtherealFallback?: boolean;
   }): Promise<SendMailResult> {
@@ -153,60 +384,152 @@ export class EmailService {
     const cfg = getSmtpConfig();
     const cleanSubject = sanitizeHeaderValue(params.subject);
     const cleanTo = params.to.trim();
+    const workflow = sanitizeHeaderValue(params.workflow || 'GENERAL');
+    const plainText = params.text || htmlToPlainText(params.html);
 
-    let transporter: Transporter;
-    let from = cfg.from;
-    let isEthereal = false;
-    let provider: 'brevo' | 'custom_smtp' | 'ethereal' = getProviderLabel(cfg);
+    const safeAttachments = Array.isArray(params.attachments)
+      ? params.attachments.filter((att) => att && typeof att.filename === 'string' && typeof att.content === 'string')
+      : undefined;
 
-    if (cfg.configured) {
-      transporter = createTransporter(cfg);
-    } else if (params.allowEtherealFallback) {
-      console.warn('[EmailService] SMTP credentials not configured. Using Ethereal demo mailbox.');
-      isEthereal = true;
-      provider = 'ethereal';
+    // Short-window duplicate send guard
+    const dedupHash = computeDedupKey(cleanTo, cleanSubject, workflow, params.dedupKey);
+    const existingMessageId = checkAndPruneDedup(dedupHash);
+    if (existingMessageId) {
+      writeEmailAudit({
+        workflow,
+        toMasked: maskEmail(cleanTo),
+        subject: cleanSubject,
+        provider: 'dedup_cache',
+        status: 'DEDUPLICATED',
+        messageId: existingMessageId,
+      });
+      return {
+        success: true,
+        messageId: existingMessageId,
+        provider: cfg.smtpConfigured ? getSmtpProviderLabel(cfg) : cfg.apiConfigured ? 'brevo_api' : 'ethereal',
+        isEthereal: false,
+        previewUrl: null,
+        deduplicated: true,
+      };
+    }
+
+    // 1. Primary path: Brevo / Custom SMTP with transient retry
+    let lastError: unknown = null;
+    if (cfg.smtpConfigured) {
+      const transporter = createTransporter(cfg);
+      const nodemailerAttachments = safeAttachments?.map((att) => ({
+        filename: sanitizeHeaderValue(att.filename),
+        content: Buffer.from(att.content, 'base64'),
+        contentType: att.contentType ? sanitizeHeaderValue(att.contentType) : undefined,
+      }));
+      const providerLabel = getSmtpProviderLabel(cfg);
+
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          const info = await transporter.sendMail({
+            from: cfg.from,
+            to: cleanTo,
+            subject: cleanSubject,
+            html: params.html,
+            text: plainText,
+            attachments: nodemailerAttachments,
+          });
+          const messageId = String(info.messageId || `smtp-${Date.now()}`);
+          recentSendMap.set(dedupHash, { messageId, sentAt: Date.now() });
+          writeEmailAudit({
+            workflow,
+            toMasked: maskEmail(cleanTo),
+            subject: cleanSubject,
+            provider: providerLabel,
+            status: 'SENT',
+            messageId,
+          });
+          return {
+            success: true,
+            messageId,
+            provider: providerLabel,
+            isEthereal: false,
+            previewUrl: null,
+          };
+        } catch (err) {
+          lastError = err;
+          if (attempt < 2) {
+            await sleep(600);
+          }
+        }
+      }
+    }
+
+    // 2. Fallback path: Brevo HTTPS API (works even when host blocks outbound SMTP port 587)
+    if (cfg.apiConfigured) {
+      try {
+        const messageId = await sendViaBrevoApi(cfg, {
+          to: cleanTo,
+          subject: cleanSubject,
+          html: params.html,
+          text: plainText,
+          attachments: safeAttachments,
+        });
+        recentSendMap.set(dedupHash, { messageId, sentAt: Date.now() });
+        writeEmailAudit({
+          workflow,
+          toMasked: maskEmail(cleanTo),
+          subject: cleanSubject,
+          provider: 'brevo_api',
+          status: 'SENT',
+          messageId,
+        });
+        return {
+          success: true,
+          messageId,
+          provider: 'brevo_api',
+          isEthereal: false,
+          previewUrl: null,
+        };
+      } catch (err) {
+        lastError = err;
+      }
+    }
+
+    // 3. Ethereal strictly disabled in production and unless explicitly opted in for dev testing
+    if (!cfg.configured && params.allowEtherealFallback && isEtherealPermitted()) {
       const testAccount = await nodemailer.createTestAccount();
-      transporter = nodemailer.createTransport({
+      const transporter = nodemailer.createTransport({
         host: 'smtp.ethereal.email',
         port: 587,
         secure: false,
-        auth: {
-          user: testAccount.user,
-          pass: testAccount.pass,
-        },
+        auth: { user: testAccount.user, pass: testAccount.pass },
       });
-      from = `"Sunshine Classes (Demo)" <${testAccount.user}>`;
-    } else {
-      throw new Error('Brevo SMTP credentials are not configured in environment variables.');
+      const info = await transporter.sendMail({
+        from: `"Sunshine Classes (Demo)" <${testAccount.user}>`,
+        to: cleanTo,
+        subject: cleanSubject,
+        html: params.html,
+        text: plainText,
+      });
+      const messageId = String(info.messageId || '');
+      const previewUrl = nodemailer.getTestMessageUrl(info) || null;
+      return {
+        success: true,
+        messageId,
+        provider: 'ethereal',
+        isEthereal: true,
+        previewUrl,
+      };
     }
 
-    const safeAttachments = Array.isArray(params.attachments)
-      ? params.attachments
-          .filter((att) => att && typeof att.filename === 'string' && typeof att.content === 'string')
-          .map((att) => ({
-            filename: sanitizeHeaderValue(att.filename),
-            content: Buffer.from(att.content, 'base64'),
-            contentType: att.contentType ? sanitizeHeaderValue(att.contentType) : undefined,
-          }))
-      : undefined;
-
-    const info = await transporter.sendMail({
-      from,
-      to: cleanTo,
+    const reason = lastError
+      ? sanitizeErrorText(lastError)
+      : 'Brevo SMTP credentials and BREVO_API_KEY are not configured in server environment variables.';
+    writeEmailAudit({
+      workflow,
+      toMasked: maskEmail(cleanTo),
       subject: cleanSubject,
-      html: params.html,
-      text: params.text,
-      attachments: safeAttachments,
+      provider: cfg.configured ? 'brevo_failed' : 'unconfigured',
+      status: cfg.configured ? 'FAILED' : 'SKIPPED_UNCONFIGURED',
+      error: reason,
     });
-
-    const previewUrl = isEthereal ? nodemailer.getTestMessageUrl(info) || null : null;
-    return {
-      success: true,
-      messageId: String(info.messageId || ''),
-      provider,
-      isEthereal,
-      previewUrl,
-    };
+    throw new Error(reason);
   }
 
   public static buildFeeReceiptHtml(data: {
@@ -230,65 +553,33 @@ export class EmailService {
     const safeTxnId = escapeHtml(data.transactionId || 'N/A');
     const safeReceivedBy = escapeHtml(data.receivedBy || 'School Office');
 
-    return `
-      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #ffffff;">
-        <div style="text-align: center; margin-bottom: 20px;">
-          <h1 style="color: #1e3a8a; margin: 0; font-size: 22px; font-weight: 800;">SUNSHINE CLASSES</h1>
-          <p style="color: #d97706; font-size: 11px; font-weight: 700; margin: 4px 0 0 0; letter-spacing: 1px; text-transform: uppercase;">Excellence in Education</p>
-        </div>
-
-        <div style="background-color: #f8fafc; padding: 16px; border-radius: 8px; margin-bottom: 18px; border-left: 4px solid #d97706;">
-          <h2 style="margin: 0 0 10px 0; font-size: 15px; color: #1e293b;">Official Tuition Fee Receipt</h2>
-          <table style="width: 100%; border-collapse: collapse; font-size: 13px; color: #475569;">
-            <tr>
-              <td style="padding: 4px 0; font-weight: 600;">Receipt No:</td>
-              <td style="padding: 4px 0; text-align: right;">${safeReceiptId}</td>
-            </tr>
-            <tr>
-              <td style="padding: 4px 0; font-weight: 600;">Date:</td>
-              <td style="padding: 4px 0; text-align: right;">${safeDate}</td>
-            </tr>
-            <tr>
-              <td style="padding: 4px 0; font-weight: 600;">Student Name:</td>
-              <td style="padding: 4px 0; text-align: right;">${safeStudentName}</td>
-            </tr>
-            <tr>
-              <td style="padding: 4px 0; font-weight: 600;">Class / Grade:</td>
-              <td style="padding: 4px 0; text-align: right;">${safeClassName}</td>
-            </tr>
-          </table>
-        </div>
-
-        <div style="border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin-bottom: 18px;">
-          <table style="width: 100%; border-collapse: collapse; font-size: 13px; color: #475569;">
-            <tr style="border-bottom: 1px solid #e2e8f0;">
-              <th style="padding: 8px 0; text-align: left; color: #334155;">Description</th>
-              <th style="padding: 8px 0; text-align: right; color: #334155;">Amount</th>
-            </tr>
-            <tr>
-              <td style="padding: 10px 0;">Tuition Fee - Cycle <strong>${safeMonth}</strong></td>
-              <td style="padding: 10px 0; text-align: right; font-weight: 700; color: #1e3a8a; font-size: 15px;">₹${safeAmount}</td>
-            </tr>
-          </table>
-        </div>
-
-        <table style="width: 100%; border-collapse: collapse; font-size: 12px; color: #64748b; margin-bottom: 18px;">
-          <tr>
-            <td><strong>Payment Method:</strong> ${safeMethod}</td>
-            <td style="text-align: right;"><strong>Ref / Transaction ID:</strong> ${safeTxnId}</td>
+    const inner = `
+      <div style="background:#f8fafc;padding:14px 16px;border-radius:8px;margin-bottom:16px;border-left:4px solid #d97706;">
+        <table style="width:100%;border-collapse:collapse;font-size:13px;color:#334155;">
+          <tr><td style="padding:4px 0;font-weight:600;">Receipt No:</td><td style="padding:4px 0;text-align:right;">${safeReceiptId}</td></tr>
+          <tr><td style="padding:4px 0;font-weight:600;">Date:</td><td style="padding:4px 0;text-align:right;">${safeDate}</td></tr>
+          <tr><td style="padding:4px 0;font-weight:600;">Student Name:</td><td style="padding:4px 0;text-align:right;">${safeStudentName}</td></tr>
+          <tr><td style="padding:4px 0;font-weight:600;">Class / Grade:</td><td style="padding:4px 0;text-align:right;">${safeClassName}</td></tr>
+        </table>
+      </div>
+      <div style="border:1px solid #e2e8f0;border-radius:8px;padding:14px 16px;margin-bottom:16px;">
+        <table style="width:100%;border-collapse:collapse;font-size:13px;color:#334155;">
+          <tr style="border-bottom:1px solid #e2e8f0;">
+            <th style="padding:6px 0;text-align:left;">Description</th>
+            <th style="padding:6px 0;text-align:right;">Amount</th>
           </tr>
           <tr>
-            <td colspan="2" style="padding-top: 8px;"><strong>Received By:</strong> ${safeReceivedBy}</td>
+            <td style="padding:10px 0;">Tuition Fee – Cycle <strong>${safeMonth}</strong></td>
+            <td style="padding:10px 0;text-align:right;font-weight:700;color:#1e3a8a;font-size:15px;">₹${safeAmount}</td>
           </tr>
         </table>
-
-        <div style="border-top: 1px solid #e2e8f0; padding-top: 14px; text-align: center; font-size: 11px; color: #94a3b8; line-height: 1.5;">
-          <p style="margin: 0;">Thank you for your support toward excellence in education.</p>
-          <p style="margin: 4px 0 0 0; font-weight: 600; color: #475569;">Sunshine Classes, Pihani, Hardoi, UP, India</p>
-          <p style="margin: 2px 0 0 0;">WhatsApp: +91 9161586254 | Call: +91 8707738284</p>
-        </div>
       </div>
+      <p style="margin:0;font-size:12px;color:#64748b;">
+        <strong>Payment Method:</strong> ${safeMethod} &nbsp;|&nbsp; <strong>Ref ID:</strong> ${safeTxnId}<br/>
+        <strong>Received By:</strong> ${safeReceivedBy}
+      </p>
     `;
+    return wrapBrandedLayout('Official Tuition Fee Receipt', 'Fee Receipt', inner, 'Thank you for your support toward excellence in education.');
   }
 
   public static buildFeeReminderHtml(data: {
@@ -296,58 +587,69 @@ export class EmailService {
     className?: string;
     month?: string;
     amount?: string | number;
+    dueDate?: string;
+    message?: string;
   }): string {
     const safeStudentName = escapeHtml(data.studentName || 'Student');
     const safeClassName = escapeHtml(data.className || 'N/A');
     const safeMonth = escapeHtml(data.month || 'Current Cycle');
     const safeAmount = escapeHtml(data.amount ?? '0');
+    const safeDueDate = data.dueDate ? escapeHtml(data.dueDate) : '';
+    const customMsg = data.message ? `<p style="margin:0 0 12px;">${escapeHtml(data.message)}</p>` : '';
 
-    return `
-      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: auto; padding: 24px; border: 1px solid #fecaca; border-radius: 12px; background-color: #ffffff;">
-        <div style="text-align: center; margin-bottom: 20px;">
-          <h1 style="color: #1e3a8a; margin: 0; font-size: 22px; font-weight: 800;">SUNSHINE CLASSES</h1>
-          <p style="color: #d97706; font-size: 11px; font-weight: 700; margin: 4px 0 0 0; letter-spacing: 1px; text-transform: uppercase;">Excellence in Education</p>
-        </div>
+    const inner = `
+      <p style="margin:0 0 10px;">Dear Parent,</p>
+      ${customMsg || `<p style="margin:0 0 12px;">This is a gentle reminder that the tuition fee for <strong>${safeStudentName}</strong> (${safeClassName}) for <strong>${safeMonth}</strong> of <strong>₹${safeAmount}</strong> is currently pending.</p>`}
+      <div style="background:#fffbeb;padding:14px 16px;border-radius:8px;border-left:4px solid #d97706;margin-bottom:14px;">
+        <table style="width:100%;border-collapse:collapse;font-size:13px;color:#334155;">
+          <tr><td style="padding:3px 0;font-weight:600;">Student:</td><td style="padding:3px 0;text-align:right;">${safeStudentName}</td></tr>
+          <tr><td style="padding:3px 0;font-weight:600;">Class:</td><td style="padding:3px 0;text-align:right;">${safeClassName}</td></tr>
+          <tr><td style="padding:3px 0;font-weight:600;">Cycle:</td><td style="padding:3px 0;text-align:right;">${safeMonth}</td></tr>
+          ${safeDueDate ? `<tr><td style="padding:3px 0;font-weight:600;">Due Date:</td><td style="padding:3px 0;text-align:right;">${safeDueDate}</td></tr>` : ''}
+          <tr style="border-top:1px solid #fde68a;"><td style="padding:8px 0 0;font-weight:700;color:#b45309;">Pending Dues:</td><td style="padding:8px 0 0;text-align:right;font-weight:700;color:#dc2626;font-size:15px;">₹${safeAmount}</td></tr>
+        </table>
+      </div>
+      <p style="margin:0;">Please clear the dues at the reception desk or via your student portal.</p>
+    `;
+    return wrapBrandedLayout('Tuition Fee Payment Reminder', 'Fee Reminder', inner, 'If you have already paid, please disregard this reminder or share your receipt.');
+  }
 
-        <div style="background-color: #fffbeb; padding: 16px; border-radius: 8px; margin-bottom: 18px; border-left: 4px solid #f59e0b;">
-          <h2 style="margin: 0 0 10px 0; font-size: 15px; color: #b45309;">Tuition Fee Payment Reminder</h2>
-          <p style="font-size: 14px; color: #475569; line-height: 1.5; margin: 0 0 12px 0;">Dear Parent,</p>
-          <p style="font-size: 14px; color: #475569; line-height: 1.5; margin: 0 0 12px 0;">
-            This is a reminder that the tuition fee for <strong>${safeStudentName}</strong> (${safeClassName}) for the cycle <strong>${safeMonth}</strong> of <strong>₹${safeAmount}</strong> is currently outstanding.
-          </p>
-          <p style="font-size: 14px; color: #475569; line-height: 1.5; margin: 0;">
-            Please complete the payment at your earliest convenience at the reception desk or online.
-          </p>
-        </div>
-
-        <div style="border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin-bottom: 18px; background-color: #f8fafc;">
-          <table style="width: 100%; border-collapse: collapse; font-size: 13px; color: #475569;">
-            <tr>
-              <td style="padding: 4px 0; font-weight: 600;">Student Name:</td>
-              <td style="padding: 4px 0; text-align: right;">${safeStudentName}</td>
-            </tr>
-            <tr>
-              <td style="padding: 4px 0; font-weight: 600;">Class / Grade:</td>
-              <td style="padding: 4px 0; text-align: right;">${safeClassName}</td>
-            </tr>
-            <tr>
-              <td style="padding: 4px 0; font-weight: 600;">Pending Month:</td>
-              <td style="padding: 4px 0; text-align: right;">${safeMonth}</td>
-            </tr>
-            <tr style="border-top: 1px solid #e2e8f0;">
-              <td style="padding: 8px 0; font-weight: 700; color: #b45309;">Pending Dues:</td>
-              <td style="padding: 8px 0; text-align: right; font-weight: 700; color: #dc2626; font-size: 16px;">₹${safeAmount}</td>
-            </tr>
-          </table>
-        </div>
-
-        <div style="border-top: 1px solid #e2e8f0; padding-top: 14px; text-align: center; font-size: 11px; color: #94a3b8; line-height: 1.5;">
-          <p style="margin: 0;">If you have already paid, please ignore this email or present your previous receipt.</p>
-          <p style="margin: 4px 0 0 0; font-weight: 600; color: #475569;">Sunshine Classes, Pihani, Hardoi, UP, India</p>
-          <p style="margin: 2px 0 0 0;">WhatsApp: +91 9161586254 | Call: +91 8707738284</p>
-        </div>
+  public static buildAdmissionConfirmationHtml(data: {
+    studentName?: string;
+    className?: string;
+    applicationId?: string;
+    batchName?: string;
+  }): string {
+    const safeName = escapeHtml(data.studentName || 'Student');
+    const safeClass = escapeHtml(data.className || 'N/A');
+    const safeAppId = escapeHtml(data.applicationId || 'N/A');
+    const safeBatch = escapeHtml(data.batchName || 'Will be confirmed at desk');
+    const inner = `
+      <p style="margin:0 0 12px;">Dear Parent / ${safeName},</p>
+      <p style="margin:0 0 14px;">Your admission application with Sunshine Classes has been received. Our admissions team will reach out shortly to confirm batch timing and onboarding.</p>
+      <div style="background:#f8fafc;padding:14px 16px;border-radius:8px;border-left:4px solid #d97706;">
+        <table style="width:100%;border-collapse:collapse;font-size:13px;color:#334155;">
+          <tr><td style="padding:3px 0;font-weight:600;">Reference ID:</td><td style="padding:3px 0;text-align:right;">${safeAppId}</td></tr>
+          <tr><td style="padding:3px 0;font-weight:600;">Student Name:</td><td style="padding:3px 0;text-align:right;">${safeName}</td></tr>
+          <tr><td style="padding:3px 0;font-weight:600;">Class:</td><td style="padding:3px 0;text-align:right;">${safeClass}</td></tr>
+          <tr><td style="padding:3px 0;font-weight:600;">Preferred Batch:</td><td style="padding:3px 0;text-align:right;">${safeBatch}</td></tr>
+        </table>
       </div>
     `;
+    return wrapBrandedLayout('Admission Application Received', 'Admissions', inner);
+  }
+
+  public static buildStaffAlertHtml(data: {
+    title: string;
+    summary: string;
+    referenceId: string;
+    timestamp: string;
+  }): string {
+    const inner = `
+      <p style="margin:0 0 12px;">${escapeHtml(data.summary)}</p>
+      <p style="margin:0;font-size:12px;color:#64748b;">Reference ID: ${escapeHtml(data.referenceId)} &nbsp;|&nbsp; ${escapeHtml(data.timestamp)}</p>
+    `;
+    return wrapBrandedLayout(data.title, 'Staff Alert', inner, 'Internal notification for authorized Sunshine Classes staff.');
   }
 
   public static async sendAccountActivationEmail(params: {
@@ -357,22 +659,20 @@ export class EmailService {
   }): Promise<SendMailResult> {
     const safeName = escapeHtml(params.name || 'Student');
     const safeUrl = escapeHtml(params.activationUrl);
+    const inner = `
+      <p style="margin:0 0 12px;">Hello ${safeName},</p>
+      <p style="margin:0 0 18px;">Please verify your email address and activate your Sunshine Classes account using the button below:</p>
+      <div style="text-align:center;margin:22px 0;">
+        <a href="${safeUrl}" style="background:#d97706;color:#ffffff;padding:12px 24px;text-decoration:none;border-radius:8px;font-weight:700;display:inline-block;">Activate Account</a>
+      </div>
+      <p style="margin:0;font-size:12px;color:#64748b;word-break:break-all;">Or open this link:<br/><a href="${safeUrl}" style="color:#1e3a8a;">${safeUrl}</a></p>
+    `;
     return EmailService.sendMail({
       to: params.to,
       subject: 'Verify & Activate Your Sunshine Classes Account',
-      html: `
-        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #ffffff;">
-          <h2 style="color: #1e3a8a; margin-top: 0;">Welcome to Sunshine Classes</h2>
-          <p style="color: #475569; line-height: 1.5;">Hello ${safeName},</p>
-          <p style="color: #475569; line-height: 1.5;">Please click the button below to verify your email address and activate your account:</p>
-          <div style="text-align: center; margin: 24px 0;">
-            <a href="${safeUrl}" style="background-color: #d97706; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600; display: inline-block;">Activate Account</a>
-          </div>
-          <p style="color: #64748b; font-size: 12px; line-height: 1.4; word-break: break-all;">Or open this link in your browser:<br/><a href="${safeUrl}" style="color: #1e3a8a;">${safeUrl}</a></p>
-          <p style="color: #94a3b8; font-size: 11px; margin-top: 20px;">This link expires in 24 hours.</p>
-        </div>
-      `,
-      text: `Hello ${params.name || 'Student'}, activate your Sunshine Classes account: ${params.activationUrl}`,
+      workflow: 'ACCOUNT_ACTIVATION',
+      html: wrapBrandedLayout('Welcome to Sunshine Classes', 'Account Activation', inner, 'This activation link expires in 24 hours.'),
+      text: `Hello ${params.name || 'Student'}, activate your Sunshine Classes account: ${params.activationUrl}\n\nThis link expires in 24 hours.`,
     });
   }
 
@@ -383,29 +683,19 @@ export class EmailService {
   }): Promise<SendMailResult> {
     const safeName = escapeHtml(params.name || 'User');
     const safeUrl = escapeHtml(params.recoveryUrl);
+    const inner = `
+      <p style="margin:0 0 12px;">Hello ${safeName},</p>
+      <p style="margin:0 0 18px;">We received a request to reset the password for your Sunshine Classes account. Click below to choose a new password:</p>
+      <div style="text-align:center;margin:22px 0;">
+        <a href="${safeUrl}" style="background:#1e3a8a;color:#ffffff;padding:12px 24px;text-decoration:none;border-radius:8px;font-weight:700;display:inline-block;">Reset Password</a>
+      </div>
+      <p style="margin:0;font-size:12px;color:#64748b;word-break:break-all;">Or copy this link into your browser:<br/><a href="${safeUrl}" style="color:#1e3a8a;">${safeUrl}</a></p>
+    `;
     return EmailService.sendMail({
       to: params.to,
       subject: 'Reset Your Sunshine Classes Password',
-      html: `
-        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #ffffff;">
-          <div style="text-align: center; margin-bottom: 20px;">
-            <h1 style="color: #1e3a8a; margin: 0; font-size: 22px; font-weight: 800;">SUNSHINE CLASSES</h1>
-            <p style="color: #d97706; font-size: 11px; font-weight: 700; margin: 4px 0 0 0; letter-spacing: 1px; text-transform: uppercase;">Account Security</p>
-          </div>
-          <h2 style="color: #0f172a; font-size: 17px; margin: 0 0 12px 0;">Password Reset Request</h2>
-          <p style="color: #475569; font-size: 14px; line-height: 1.5; margin: 0 0 12px 0;">Hello ${safeName},</p>
-          <p style="color: #475569; font-size: 14px; line-height: 1.5; margin: 0 0 20px 0;">
-            We received a request to reset the password for your Sunshine Classes account. Click the button below to choose a new password.
-          </p>
-          <div style="text-align: center; margin: 24px 0;">
-            <a href="${safeUrl}" style="background-color: #1e3a8a; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600; display: inline-block;">Reset Password</a>
-          </div>
-          <p style="color: #64748b; font-size: 12px; line-height: 1.4; word-break: break-all;">Or copy and paste this link in your browser:<br/><a href="${safeUrl}" style="color: #1e3a8a;">${safeUrl}</a></p>
-          <p style="color: #94a3b8; font-size: 11px; line-height: 1.5; margin-top: 20px; border-top: 1px solid #e2e8f0; padding-top: 12px;">
-            If you did not request a password reset, you can safely ignore this email. Your password will remain unchanged.
-          </p>
-        </div>
-      `,
+      workflow: 'PASSWORD_RESET',
+      html: wrapBrandedLayout('Password Reset Request', 'Account Security', inner, 'If you did not request a password reset, you can safely ignore this email.'),
       text: `Hello ${params.name || 'User'}, reset your Sunshine Classes password here: ${params.recoveryUrl}\n\nIf you did not request this, you can safely ignore this email.`,
     });
   }

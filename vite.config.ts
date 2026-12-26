@@ -45,14 +45,23 @@ function productionDependenciesPlugin(): Plugin {
   };
 }
 
-export default defineConfig(() => {
+export default defineConfig(({ mode }) => {
+  const appEnv = process.env.VITE_APP_ENV || process.env.APP_ENV || (mode === 'staging' ? 'staging' : 'production');
+  const isStaging = appEnv === 'staging' || mode === 'staging';
+
+  const prodSupabaseUrl = isStaging ? '' : (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '');
+  const prodSupabaseAnonKey = isStaging ? '' : (process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '');
+  const stagingSupabaseUrl = process.env.VITE_STAGING_SUPABASE_URL || process.env.STAGING_SUPABASE_URL || '';
+  const stagingSupabaseAnonKey = process.env.VITE_STAGING_SUPABASE_ANON_KEY || process.env.STAGING_SUPABASE_ANON_KEY || '';
+
   return {
     define: {
-      'import.meta.env.VITE_APP_ENV': JSON.stringify(process.env.VITE_APP_ENV || (process.env.VITE_SUPABASE_URL ? 'production' : (process.env.APP_ENV || 'production'))),
-      'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || ''),
-      'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || ''),
-      'import.meta.env.VITE_STAGING_SUPABASE_URL': JSON.stringify(process.env.STAGING_SUPABASE_URL || ''),
-      'import.meta.env.VITE_STAGING_SUPABASE_ANON_KEY': JSON.stringify(process.env.STAGING_SUPABASE_ANON_KEY || ''),
+      'import.meta.env.VITE_APP_ENV': JSON.stringify(appEnv),
+      'import.meta.env.VITE_SITE_URL': JSON.stringify(process.env.VITE_SITE_URL || process.env.APP_URL || ''),
+      'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(prodSupabaseUrl),
+      'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(prodSupabaseAnonKey),
+      'import.meta.env.VITE_STAGING_SUPABASE_URL': JSON.stringify(stagingSupabaseUrl),
+      'import.meta.env.VITE_STAGING_SUPABASE_ANON_KEY': JSON.stringify(stagingSupabaseAnonKey),
       'import.meta.env.VITE_GOOGLE_MAPS_API_KEY': JSON.stringify(process.env.VITE_GOOGLE_MAPS_API_KEY || ''),
     },
     plugins: [react(), tailwindcss(), productionDependenciesPlugin()],

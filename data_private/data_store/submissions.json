@@ -1,0 +1,25 @@
+{
+  "initialized": true,
+  "items": [
+    {
+      "id": "hs1",
+      "homeworkId": "hw1",
+      "studentId": "s1",
+      "studentName": "Rahul Verma",
+      "class": "Class 10",
+      "submissionDate": "2026-06-27",
+      "textAnswer": "Completed all 10 questions of Exercise 4.2. Roots calculated correctly.",
+      "status": "SUBMITTED"
+    },
+    {
+      "id": "hs2",
+      "homeworkId": "hw3",
+      "studentId": "s2",
+      "studentName": "Ananya Sharma",
+      "class": "Class 9",
+      "submissionDate": "2026-06-27",
+      "textAnswer": "Plotted all coordinate points on graph paper and verified quadrants.",
+      "status": "SUBMITTED"
+    }
+  ]
+}

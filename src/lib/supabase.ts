@@ -16,17 +16,36 @@ const envAnonKey = isStaging
 const localUrl = typeof window !== 'undefined' ? (sessionStorage.getItem(isStaging ? 'sunshine_staging_supabase_url' : 'sunshine_supabase_url') || localStorage.getItem(isStaging ? 'sunshine_staging_supabase_url' : 'sunshine_supabase_url') || '') : '';
 const localAnonKey = typeof window !== 'undefined' ? (sessionStorage.getItem(isStaging ? 'sunshine_staging_supabase_anon_key' : 'sunshine_supabase_anon_key') || localStorage.getItem(isStaging ? 'sunshine_staging_supabase_anon_key' : 'sunshine_supabase_anon_key') || '') : '';
 
+function isPlaceholderValue(value: string): boolean {
+  const v = (value || '').trim().toLowerCase();
+  if (!v) return true;
+  return (
+    v.includes('your-project') ||
+    v.includes('your-staging-project') ||
+    v.includes('your-anon') ||
+    v.includes('your-staging-anon') ||
+    v.includes('placeholder') ||
+    v === 'undefined' ||
+    v === 'null'
+  );
+}
+
+const cleanEnvUrl = isPlaceholderValue(envUrl) ? '' : envUrl;
+const cleanEnvAnonKey = isPlaceholderValue(envAnonKey) ? '' : envAnonKey;
+const cleanLocalUrl = isPlaceholderValue(localUrl) ? '' : localUrl;
+const cleanLocalAnonKey = isPlaceholderValue(localAnonKey) ? '' : localAnonKey;
+
 const PROD_PROJECT_REF = 'nqxthuycvltpuptejjot';
 
-let finalUrl = envUrl || localUrl;
-let finalAnonKey = envAnonKey || localAnonKey;
+let finalUrl = cleanEnvUrl || cleanLocalUrl;
+let finalAnonKey = cleanEnvAnonKey || cleanLocalAnonKey;
 
 // Ensure production environment always targets the authoritative production project
-if (!isStaging && envUrl) {
-  finalUrl = envUrl;
-  finalAnonKey = envAnonKey;
-  if (typeof window !== 'undefined' && localUrl && localUrl.includes('rhscrvrgtcsotakdyswx')) {
-    sessionStorage.setItem('sunshine_supabase_url', envUrl);
+if (!isStaging && cleanEnvUrl) {
+  finalUrl = cleanEnvUrl;
+  finalAnonKey = cleanEnvAnonKey;
+  if (typeof window !== 'undefined' && cleanLocalUrl && cleanLocalUrl.includes('rhscrvrgtcsotakdyswx')) {
+    sessionStorage.setItem('sunshine_supabase_url', cleanEnvUrl);
     localStorage.removeItem('sunshine_supabase_anon_key');
   }
 }
@@ -34,14 +53,25 @@ if (!isStaging && envUrl) {
 // Strict safety isolation: In staging mode, never touch production project reference
 if (isStaging && finalUrl.includes(PROD_PROJECT_REF)) {
   console.warn('[Supabase Client Safety] Detected production project reference in staging mode. Enforcing dedicated staging Supabase URL.');
-  finalUrl = metaEnv.VITE_STAGING_SUPABASE_URL || '';
-  finalAnonKey = metaEnv.VITE_STAGING_SUPABASE_ANON_KEY || '';
+  finalUrl = isPlaceholderValue(metaEnv.VITE_STAGING_SUPABASE_URL || '') ? '' : metaEnv.VITE_STAGING_SUPABASE_URL;
+  finalAnonKey = isPlaceholderValue(metaEnv.VITE_STAGING_SUPABASE_ANON_KEY || '') ? '' : metaEnv.VITE_STAGING_SUPABASE_ANON_KEY;
 }
 
 export const supabaseUrl = finalUrl;
 export const supabaseAnonKey = finalAnonKey;
 
 export const isSupabaseConfigured = !!(supabaseUrl && supabaseAnonKey);
+
+export function getSupabaseConfigStatus() {
+  return {
+    environment: isStaging ? 'staging' : 'production',
+    configured: isSupabaseConfigured,
+    hasUrl: Boolean(supabaseUrl),
+    hasAnonKey: Boolean(supabaseAnonKey),
+    urlSource: cleanEnvUrl ? 'env' : cleanLocalUrl ? 'storage' : 'missing',
+    keySource: cleanEnvAnonKey ? 'env' : cleanLocalAnonKey ? 'storage' : 'missing',
+  };
+}
 
 // ============================================================================
 // Cookie and Token Session Helpers
@@ -129,7 +159,7 @@ if (isSupabaseConfigured) {
         detectSessionInUrl: true,
       },
     });
-    console.log('[Supabase Client] Successfully initialized Supabase client with URL:', supabaseUrl);
+    console.log('[Supabase Client] Supabase client initialized.');
 
     // Synchronize initial session token
     supabaseClient.auth.getSession().then(({ data }: any) => {
@@ -272,8 +302,11 @@ export function getAuth() {
 export const db = {} as any;
 
 export async function googleSignIn(): Promise<any> {
+  const redirectTo =
+    typeof window !== 'undefined' ? `${window.location.origin}/login` : undefined;
   const { data, error } = await supabase.auth.signInWithOAuth({
-    provider: 'google'
+    provider: 'google',
+    options: redirectTo ? { redirectTo } : undefined,
   });
   if (error) throw error;
   return data;
@@ -340,9 +373,13 @@ export async function uploadToSupabaseStorage(
     });
 
     const fileBase64 = await base64Promise;
+    const uploadHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+    const authToken = getCachedAccessToken();
+    if (authToken) uploadHeaders['Authorization'] = `Bearer ${authToken}`;
     const response = await fetch('/api/storage/upload', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      headers: uploadHeaders,
       body: JSON.stringify({
         fileBase64,
         fileName,

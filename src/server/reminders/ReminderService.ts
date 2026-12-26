@@ -209,7 +209,7 @@ export class ReminderService {
       });
     }
 
-    // 4. Create FeeReminder record
+    // 4. Create FeeReminder record (default PENDING until provider confirms delivery)
     const reminderId = `REM-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
     const reminderRecord: FeeReminder = {
       id: reminderId,
@@ -225,44 +225,59 @@ export class ReminderService {
       dueDate,
       reminderType,
       channel,
-      status: 'SENT',
+      status: 'PENDING',
       scheduledAt: nowIso,
-      sentAt: nowIso,
       createdBy: currentUser.username,
       createdAt: nowIso,
       stageKey: `${feeRecordId}_MANUAL_${Date.now()}`,
       message: messageText
     };
 
-    await setDoc(doc(db, 'fee_reminders', reminderId), reminderRecord);
-
-    // 5. Send via Notification Provider
+    // 5. Send via Notification Provider and record honest outcome
     const provider = NotificationProviderFactory.getProvider(channel);
-    await provider.send(reminderRecord, messageText);
+    const sendResult = await provider.send(reminderRecord, messageText, {
+      recipientEmail: studentData.email || studentData.parentEmail || ''
+    });
+
+    if (sendResult.success) {
+      reminderRecord.status = 'SENT';
+      reminderRecord.sentAt = new Date().toISOString();
+    } else {
+      reminderRecord.status = 'FAILED';
+      reminderRecord.failureReason = sendResult.error || 'Notification delivery failed.';
+    }
+
+    await setDoc(doc(db, 'fee_reminders', reminderId), reminderRecord);
 
     // 6. Audit, Timeline & Events
     await AuditService.log(
       db,
       currentUser.id,
       currentUser.username,
-      'MANUAL_REMINDER_SENT',
-      `Manual ${reminderType} reminder sent to student ${studentData.name} (${params.studentId}) for fee ${feeRecordId}`,
+      sendResult.success ? 'MANUAL_REMINDER_SENT' : 'MANUAL_REMINDER_FAILED',
+      sendResult.success
+        ? `Manual ${reminderType} reminder sent via ${channel} to student ${studentData.name} (${params.studentId}) for fee ${feeRecordId}`
+        : `Manual ${reminderType} reminder FAILED via ${channel} for student ${studentData.name} (${params.studentId}): ${reminderRecord.failureReason}`,
       reqMeta?.ip,
       reqMeta?.device
     );
 
-    await TimelineService.record(
-      db,
-      params.studentId,
-      'REMINDER_SENT',
-      `Fee Reminder Sent (${reminderType})`,
-      `Manual notification sent for ${billingMonth} (Amount: ₹${amount}, Due: ${dueDate})`,
-      currentUser.username,
-      currentUser.role
-    );
+    if (sendResult.success) {
+      await TimelineService.record(
+        db,
+        params.studentId,
+        'REMINDER_SENT',
+        `Fee Reminder Sent (${reminderType})`,
+        `Notification sent via ${channel} for ${billingMonth} (Amount: ₹${amount}, Due: ${dueDate})`,
+        currentUser.username,
+        currentUser.role
+      );
+    }
 
     await EventPublisher.publish(db, 'ReminderCreated', reminderRecord);
-    await EventPublisher.publish(db, 'ReminderSent', reminderRecord);
+    if (sendResult.success) {
+      await EventPublisher.publish(db, 'ReminderSent', reminderRecord);
+    }
 
     return reminderRecord;
   }

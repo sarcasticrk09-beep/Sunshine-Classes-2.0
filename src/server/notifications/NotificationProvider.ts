@@ -1,4 +1,5 @@
 import { FeeReminder } from '../../types';
+import { EmailService, isSmtpConfigured, isValidEmailAddress } from './EmailService';
 
 export interface NotificationSendResult {
   success: boolean;
@@ -8,28 +9,19 @@ export interface NotificationSendResult {
 
 export interface NotificationProvider {
   getChannel(): 'MANUAL' | 'WHATSAPP' | 'EMAIL' | 'SMS' | 'PUSH';
-  send(reminder: FeeReminder, templateText?: string): Promise<NotificationSendResult>;
+  send(reminder: FeeReminder, templateText?: string, meta?: { recipientEmail?: string }): Promise<NotificationSendResult>;
 }
 
 /**
  * Default implementation for Sunshine ERP FM-005.
- * Handles manual reminders and logs notifications safely without external dependencies.
+ * Handles manual reminders safely without external dependencies.
  */
 export class ManualNotificationProvider implements NotificationProvider {
   public getChannel(): 'MANUAL' | 'WHATSAPP' | 'EMAIL' | 'SMS' | 'PUSH' {
     return 'MANUAL';
   }
 
-  public async send(reminder: FeeReminder, templateText?: string): Promise<NotificationSendResult> {
-    console.log(`[ManualNotificationProvider] Sending notification via MANUAL channel to Student ${reminder.studentName} (${reminder.studentId}):`, {
-      reminderId: reminder.reminderId,
-      feeRecordId: reminder.feeRecordId,
-      reminderType: reminder.reminderType,
-      amount: reminder.amount,
-      dueDate: reminder.dueDate,
-      text: templateText || reminder.message
-    });
-
+  public async send(reminder: FeeReminder): Promise<NotificationSendResult> {
     return {
       success: true,
       messageId: `NOTIF-MANUAL-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`
@@ -38,19 +30,78 @@ export class ManualNotificationProvider implements NotificationProvider {
 }
 
 /**
+ * Real transactional email provider backed by Brevo SMTP / HTTPS API.
+ * Reports honest failure when unconfigured or when recipient email is missing.
+ */
+export class EmailNotificationProvider implements NotificationProvider {
+  public getChannel(): 'MANUAL' | 'WHATSAPP' | 'EMAIL' | 'SMS' | 'PUSH' {
+    return 'EMAIL';
+  }
+
+  public async send(
+    reminder: FeeReminder,
+    templateText?: string,
+    meta?: { recipientEmail?: string }
+  ): Promise<NotificationSendResult> {
+    if (!isSmtpConfigured()) {
+      return {
+        success: false,
+        error: 'Brevo SMTP / API credentials are not configured on the server.'
+      };
+    }
+
+    const to = meta?.recipientEmail || '';
+    if (!isValidEmailAddress(to)) {
+      return {
+        success: false,
+        error: 'Student/parent email address is missing or invalid.'
+      };
+    }
+
+    try {
+      const html = EmailService.buildFeeReminderHtml({
+        studentName: reminder.studentName,
+        className: reminder.className,
+        month: reminder.billingMonth,
+        amount: reminder.amount,
+        dueDate: reminder.dueDate,
+        message: templateText || reminder.message,
+      });
+      const result = await EmailService.sendMail({
+        to,
+        subject: `Sunshine Classes – Tuition Fee Reminder (${reminder.billingMonth})`,
+        html,
+        text: templateText || reminder.message,
+        workflow: 'FEE_REMINDER',
+        dedupKey: reminder.stageKey || reminder.reminderId,
+      });
+      return {
+        success: true,
+        messageId: result.messageId,
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: err?.message || 'Failed to dispatch reminder email.',
+      };
+    }
+  }
+}
+
+/**
  * Provider Registry for extensible multi-channel notifications.
- * Allows future WhatsApp, Email, SMS, and Push providers to plug in seamlessly.
  */
 export class NotificationProviderFactory {
   private static providers: Map<string, NotificationProvider> = new Map();
 
   static {
     const manualProvider = new ManualNotificationProvider();
+    const emailProvider = new EmailNotificationProvider();
     this.providers.set('MANUAL', manualProvider);
-    this.providers.set('WHATSAPP', manualProvider); // Fallback until WhatsApp API plugin
-    this.providers.set('EMAIL', manualProvider);    // Fallback until SMTP plugin
-    this.providers.set('SMS', manualProvider);      // Fallback until SMS Gateway plugin
-    this.providers.set('PUSH', manualProvider);     // Fallback until Push Provider plugin
+    this.providers.set('WHATSAPP', manualProvider);
+    this.providers.set('EMAIL', emailProvider);
+    this.providers.set('SMS', manualProvider);
+    this.providers.set('PUSH', manualProvider);
   }
 
   public static registerProvider(provider: NotificationProvider) {

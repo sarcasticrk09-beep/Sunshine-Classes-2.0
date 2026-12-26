@@ -1,0 +1,36 @@
+{
+  "initialized": true,
+  "items": [
+    {
+      "id": "fm-priyanshu",
+      "name": "Priyanshu Gupta",
+      "title": "Founder & Academic Director",
+      "qualification": "B.Sc. (Mathematics)",
+      "message": "Sunshine Classes was founded with a vision of making quality education accessible through conceptual learning, disciplined practice, and individual attention. Priyanshu Gupta leads the institute's academic direction, mentors students across all subjects, and personally oversees curriculum planning, revision programs, classroom standards, and board examination preparation. His strongest expertise lies in Mathematics and Science, and his focus is to help every student build confidence, analytical thinking, and long-term academic success.",
+      "tuitionFocus": "Mathematics & Science",
+      "avatarInitials": "PG",
+      "isPrimary": true,
+      "displayOrder": 1,
+      "status": "PUBLISHED",
+      "socials": {
+        "instagram": "https://www.instagram.com/sunshineclassespihani/"
+      }
+    },
+    {
+      "id": "fm-rajeev",
+      "name": "Rajeev Kr. Verma",
+      "title": "Co-Founder & Operations Lead",
+      "qualification": "B.Tech CSE",
+      "message": "Rajeev Kr. Verma manages the operational, technological, and digital growth initiatives of Sunshine Classes. He leads the development of the institute's website, ERP platform, admissions systems, and digital infrastructure while coordinating administrative processes, branding, strategic collaborations, and organizational development. His role is to build efficient systems that enhance the experience for students, parents, and staff while supporting the institute's long-term growth.",
+      "tuitionFocus": "",
+      "avatarInitials": "RV",
+      "isPrimary": false,
+      "displayOrder": 2,
+      "status": "PUBLISHED",
+      "socials": {
+        "linkedin": "https://www.linkedin.com/in/rajeev-kumar-verma-2110a21b7/",
+        "instagram": "https://www.instagram.com/sarcastic._.rk/"
+      }
+    }
+  ]
+}

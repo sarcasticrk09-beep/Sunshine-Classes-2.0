@@ -46,5 +46,6 @@ Disallow: /store/success
 Disallow: /store/order/
 Disallow: /api/
 Disallow: /data_private/
+Disallow: /data_store/
 
 Sitemap: https://sunshineclasses.net/sitemap.xml

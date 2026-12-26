@@ -1,0 +1,64 @@
+{
+  "initialized": true,
+  "items": [
+    {
+      "id": "fee-overdue-fs6",
+      "title": "OVERDUE FEE REMINDER: Aryan Patel",
+      "content": "Dear Aryan Patel (Class 8), your fee of ₹1000 for July 2026 is overdue. The due date was 2026-07-10. Please clear it at the reception desk to avoid late fines.",
+      "category": "FEE",
+      "targetRole": "STUDENT",
+      "date": "2026-12-26",
+      "isRead": false
+    },
+    {
+      "id": "fee-overdue-fs4",
+      "title": "OVERDUE FEE REMINDER: Ananya Sharma",
+      "content": "Dear Ananya Sharma (Class 9), your fee of ₹1200 for July 2026 is overdue. The due date was 2026-07-10. Please clear it at the reception desk to avoid late fines.",
+      "category": "FEE",
+      "targetRole": "STUDENT",
+      "date": "2026-12-26",
+      "isRead": false
+    },
+    {
+      "id": "fee-overdue-fs2",
+      "title": "OVERDUE FEE REMINDER: Rahul Verma",
+      "content": "Dear Rahul Verma (Class 10), your fee of ₹1500 for July 2026 is overdue. The due date was 2026-07-10. Please clear it at the reception desk to avoid late fines.",
+      "category": "FEE",
+      "targetRole": "STUDENT",
+      "date": "2026-12-26",
+      "isRead": false
+    },
+    {
+      "id": "n1",
+      "title": "Admissions Open 2026-27",
+      "content": "Enrollment for Classes 1 to 10 has started. Call office for details.",
+      "category": "ANNOUNCEMENT",
+      "targetRole": "ALL",
+      "date": "2026-06-25"
+    },
+    {
+      "id": "n2",
+      "title": "Class 10 Board Mock Math Test",
+      "content": "Pre-board diagnostic test on Real Numbers & Algebra this Sunday at 8 AM.",
+      "category": "EXAM",
+      "targetRole": "STUDENT",
+      "date": "2026-06-26"
+    },
+    {
+      "id": "n3",
+      "title": "Fee Payment Reminder for July",
+      "content": "Due date for July session coaching fee is 10-July-2026. Late charge of 50/- applies post due-date.",
+      "category": "FEE",
+      "targetRole": "STUDENT",
+      "date": "2026-06-27"
+    },
+    {
+      "id": "n4",
+      "title": "Summer Holiday Notice",
+      "content": "Sunshine Classes will remain closed on 30-June for internal faculty workshop. Regular batches resume from 1-July.",
+      "category": "HOLIDAY",
+      "targetRole": "ALL",
+      "date": "2026-06-27"
+    }
+  ]
+}

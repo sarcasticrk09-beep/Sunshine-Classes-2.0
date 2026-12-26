@@ -1,0 +1,104 @@
+{
+  "initialized": true,
+  "items": [
+    {
+      "id": "at1",
+      "studentId": "s1",
+      "studentName": "Rahul Verma",
+      "class": "Class 10",
+      "date": "2026-06-24",
+      "status": "PRESENT",
+      "markedBy": "Priyanshu Gupta"
+    },
+    {
+      "id": "at2",
+      "studentId": "s1",
+      "studentName": "Rahul Verma",
+      "class": "Class 10",
+      "date": "2026-06-25",
+      "status": "PRESENT",
+      "markedBy": "Priyanshu Gupta"
+    },
+    {
+      "id": "at3",
+      "studentId": "s1",
+      "studentName": "Rahul Verma",
+      "class": "Class 10",
+      "date": "2026-06-26",
+      "status": "LATE",
+      "markedBy": "Priyanshu Gupta"
+    },
+    {
+      "id": "at4",
+      "studentId": "s1",
+      "studentName": "Rahul Verma",
+      "class": "Class 10",
+      "date": "2026-06-27",
+      "status": "PRESENT",
+      "markedBy": "Priyanshu Gupta"
+    },
+    {
+      "id": "at5",
+      "studentId": "s2",
+      "studentName": "Ananya Sharma",
+      "class": "Class 9",
+      "date": "2026-06-24",
+      "status": "PRESENT",
+      "markedBy": "Priyanshu Gupta"
+    },
+    {
+      "id": "at6",
+      "studentId": "s2",
+      "studentName": "Ananya Sharma",
+      "class": "Class 9",
+      "date": "2026-06-25",
+      "status": "PRESENT",
+      "markedBy": "Priyanshu Gupta"
+    },
+    {
+      "id": "at7",
+      "studentId": "s2",
+      "studentName": "Ananya Sharma",
+      "class": "Class 9",
+      "date": "2026-06-26",
+      "status": "PRESENT",
+      "markedBy": "Priyanshu Gupta"
+    },
+    {
+      "id": "at8",
+      "studentId": "s2",
+      "studentName": "Ananya Sharma",
+      "class": "Class 9",
+      "date": "2026-06-27",
+      "status": "PRESENT",
+      "markedBy": "Priyanshu Gupta"
+    },
+    {
+      "id": "at9",
+      "studentId": "s3",
+      "studentName": "Aryan Patel",
+      "class": "Class 8",
+      "date": "2026-06-25",
+      "status": "PRESENT",
+      "markedBy": "Priyanshu Gupta"
+    },
+    {
+      "id": "at10",
+      "studentId": "s3",
+      "studentName": "Aryan Patel",
+      "class": "Class 8",
+      "date": "2026-06-26",
+      "status": "ABSENT",
+      "markedBy": "Priyanshu Gupta"
+    },
+    {
+      "id": "at11",
+      "studentId": "s3",
+      "studentName": "Aryan Patel",
+      "class": "Class 8",
+      "date": "2026-06-27",
+      "status": "PRESENT",
+      "markedBy": "Priyanshu Gupta"
+    }
+  ]
+}

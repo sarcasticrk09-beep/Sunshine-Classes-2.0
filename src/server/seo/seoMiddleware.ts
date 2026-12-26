@@ -132,8 +132,36 @@ function toIsoDate(value: unknown, fallback: string): string {
   return fallback;
 }
 
+function resolveStudyMaterialsFilePath(): string | null {
+  const candidates = [
+    path.join(process.cwd(), 'data_private', 'data_store', 'study_materials.json'),
+    path.join(process.cwd(), 'public', 'data_store', 'study_materials.json'),
+    path.join(process.cwd(), 'dist', 'data_store', 'study_materials.json'),
+  ];
+  if (typeof __dirname !== 'undefined' && __dirname) {
+    candidates.push(path.join(__dirname, '..', 'data_private', 'data_store', 'study_materials.json'));
+    candidates.push(path.join(__dirname, 'data_store', 'study_materials.json'));
+  }
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
 function loadPublicStudyMaterialsIndex() {
-  const filePath = path.join(process.cwd(), 'public', 'data_store', 'study_materials.json');
+  const filePath = resolveStudyMaterialsFilePath();
+  if (!filePath) {
+    console.warn('[SEO] Could not locate study_materials.json in public/, dist/, or server bundle directory.');
+    return {
+      mtimeMs: 0,
+      items: [] as PublicStudyMaterialIndexItem[],
+      bySlug: new Map<string, PublicStudyMaterialIndexItem>(),
+      categoryCounts: new Map<string, number>(),
+      categoryLastmod: new Map<string, string>()
+    };
+  }
   try {
     const stat = fs.statSync(filePath);
     if (cachedStudyIndex && cachedStudyIndex.mtimeMs === stat.mtimeMs) {
@@ -363,6 +391,7 @@ export function buildRobotsTxt(baseUrl: string = CANONICAL_SITE_URL): string {
     'Disallow: /store/order/',
     'Disallow: /api/',
     'Disallow: /data_private/',
+    'Disallow: /data_store/',
     '',
     `Sitemap: ${domain}/sitemap.xml`,
     ''

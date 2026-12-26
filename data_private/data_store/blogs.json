@@ -1,0 +1,35 @@
+{
+  "initialized": true,
+  "items": [
+    {
+      "id": "b1",
+      "title": "How to Score 95%+ in Class 10 Board Examinations",
+      "excerpt": "Expert strategy tips from Sunshine Classes to conquer your board syllabus with structural revisions, mock tests, and smart planning.",
+      "content": "Scoring above 95% in Class 10 board exams is not just about memorizing everything; it is about strategic planning. First, prioritize the NCERT textbook. Every single question in boards originates or aligns with the concepts in NCERT. Second, practice active recall and spaced repetition. Sunshine Classes conducts weekly test series specifically to enforce this. Third, manage your time during the exams. Spend the first 15 minutes reading the question paper meticulously, mapping out which questions to write first. Always start with the sections you are 100% confident in.",
+      "category": "Board Preparation",
+      "author": "Priyanshu Gupta (Founder)",
+      "date": "2026-06-20",
+      "imageUrl": "https://images.unsplash.com/photo-1434030216411-0b793f4b4173?w=600&auto=format&fit=crop&q=60"
+    },
+    {
+      "id": "b2",
+      "title": "Overcoming Physics Phobia: Concepts Over Formulas",
+      "excerpt": "Physics is easy when you relate it to daily life. Here is our teaching methodology to make science your favorite subject.",
+      "content": "Many students struggle with physics numericals because they try to mug up formulas without understanding the fundamental physics behind them. At Sunshine Classes, we focus on visualization. When studying refraction, we show live glass slab experiments. Once you visualize light bending as it changes medium, formulas like Snell's Law become logical instead of intimidating.",
+      "category": "Study Hacks",
+      "author": "Priyanshu Gupta (Senior Faculty)",
+      "date": "2026-06-22",
+      "imageUrl": "https://images.unsplash.com/photo-1532094349884-543bc11b234d?w=600&auto=format&fit=crop&q=60"
+    },
+    {
+      "id": "b3",
+      "title": "The Power of Small Batch Sizes in Coaching",
+      "excerpt": "Why crowds of 100+ students in a single class fail to deliver, and why individual attention of small cohorts is the key.",
+      "content": "In large classroom halls, students often hesitate to raise their hands and clear doubts. Individual issues are overlooked in favor of general syllabus speed. At Sunshine Classes, we restrict batches to a small size. This allows teachers to understand each student's weak areas, analyze their mistakes on weekly tests, and curate custom progress plans.",
+      "category": "Education Tips",
+      "author": "Neha Sharma (Academic Advisor)",
+      "date": "2026-06-25",
+      "imageUrl": "https://images.unsplash.com/photo-1577896851231-70ef18881754?w=600&auto=format&fit=crop&q=60"
+    }
+  ]
+}

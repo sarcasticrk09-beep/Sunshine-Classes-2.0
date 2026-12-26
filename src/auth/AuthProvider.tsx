@@ -627,8 +627,13 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         '/login',
         '/login/student',
         '/login/admin',
+        '/login/staff',
+        '/login/teacher',
+        '/login/reception',
         '/student/login',
         '/admin/login',
+        '/teacher/login',
+        '/reception/login',
       ]);
       const currentPath = typeof window !== 'undefined' ? window.location.pathname : '/login';
       const returnPath = allowedLoginPaths.has(currentPath) ? currentPath : '/login';

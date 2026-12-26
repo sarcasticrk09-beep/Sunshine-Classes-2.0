@@ -8,7 +8,7 @@
       "email": "sunshineclassespihani@gmail.com",
       "role": "SUPER_ADMIN",
       "phone": "9999900000",
-      "passwordHash": "Founder@Sunshine2026",
+      "passwordHash": "$2b$10$Twhew.hXRnh1yDv4rQ8Cbe17zmQD3sgo8hE.7k7Q/XE.05Pp7OySm",
       "status": "ACTIVE",
       "active": true,
       "mustChangePassword": false,
@@ -16,7 +16,8 @@
       "userId": "u-priyanshu",
       "lastLogin": "2026-10-14T16:32:40.736Z",
       "createdAt": "2026-10-14T16:32:40.736Z",
-      "updatedAt": "2026-10-14T16:32:40.752Z"
+      "updatedAt": "2026-10-14T16:32:40.752Z",
+      "password_hash": "$2b$10$Twhew.hXRnh1yDv4rQ8Cbe17zmQD3sgo8hE.7k7Q/XE.05Pp7OySm"
     },
     {
       "id": "u-rajeev",
@@ -25,7 +26,7 @@
       "email": "kumarvermarajeev79@gmail.com",
       "role": "ADMIN",
       "phone": "9999900001",
-      "passwordHash": "Cofounder@Sunshine2026",
+      "passwordHash": "$2b$10$AM95S9R3KG5LD8pa3pfJiOaI7UESEK5QJlya9nxYt86gbcXfm1Y2q",
       "status": "ACTIVE",
       "active": true,
       "mustChangePassword": false,
@@ -33,7 +34,8 @@
       "userId": "u-rajeev",
       "lastLogin": "2026-10-14T16:32:40.736Z",
       "createdAt": "2026-10-14T16:32:40.736Z",
-      "updatedAt": "2026-10-14T16:32:40.752Z"
+      "updatedAt": "2026-10-14T16:32:40.752Z",
+      "password_hash": "$2b$10$AM95S9R3KG5LD8pa3pfJiOaI7UESEK5QJlya9nxYt86gbcXfm1Y2q"
     },
     {
       "id": "u-founder",
@@ -42,11 +44,12 @@
       "email": "sunshineclassespihani@gmail.com",
       "role": "SUPER_ADMIN",
       "phone": "9999900000",
-      "passwordHash": "Founder@Sunshine2026",
+      "passwordHash": "$2b$10$C5217jF7ZRlyGT4f4SLGXepasKjgQiAYP34N7dfEEckg4IEyxL3Se",
       "status": "ACTIVE",
       "active": true,
       "mustChangePassword": true,
-      "forcePasswordChange": true
+      "forcePasswordChange": true,
+      "password_hash": "$2b$10$C5217jF7ZRlyGT4f4SLGXepasKjgQiAYP34N7dfEEckg4IEyxL3Se"
     },
     {
       "id": "u-cofounder",
@@ -55,11 +58,12 @@
       "email": "kumarvermarajeev79@gmail.com",
       "role": "SUPER_ADMIN",
       "phone": "9999900001",
-      "passwordHash": "Cofounder@Sunshine2026",
+      "passwordHash": "$2b$10$PJetUeDoeD8LY9sOSPgJae3pWnFJlTwfYpxNFx1Wu14ON0Qd6Uz.O",
       "status": "ACTIVE",
       "active": true,
       "mustChangePassword": true,
-      "forcePasswordChange": true
+      "forcePasswordChange": true,
+      "password_hash": "$2b$10$PJetUeDoeD8LY9sOSPgJae3pWnFJlTwfYpxNFx1Wu14ON0Qd6Uz.O"
     },
     {
       "id": "u-admin",
@@ -68,11 +72,12 @@
       "email": "sunshineclassespihani@gmail.com",
       "role": "SUPER_ADMIN",
       "phone": "9999900000",
-      "passwordHash": "Admin@123",
+      "passwordHash": "$2b$10$FI6IQqN2hJU0odgTOsHRF.7Mjbt/W6BEa2wyckMvcHiP2QHb9Ac7y",
       "status": "ACTIVE",
       "active": true,
       "mustChangePassword": true,
-      "forcePasswordChange": true
+      "forcePasswordChange": true,
+      "password_hash": "$2b$10$FI6IQqN2hJU0odgTOsHRF.7Mjbt/W6BEa2wyckMvcHiP2QHb9Ac7y"
     },
     {
       "id": "u-reception",
@@ -81,11 +86,12 @@
       "email": "reception@sunshineclasses.net",
       "role": "RECEPTIONIST",
       "phone": "9999933333",
-      "passwordHash": "Reception@123",
+      "passwordHash": "$2b$10$dSnzefE0vrQqD7xgiQBLK.lPNfwmaqZ3VjwKfi/QxUYm5IZi9EI9u",
       "status": "ACTIVE",
       "active": true,
       "mustChangePassword": true,
-      "forcePasswordChange": true
+      "forcePasswordChange": true,
+      "password_hash": "$2b$10$dSnzefE0vrQqD7xgiQBLK.lPNfwmaqZ3VjwKfi/QxUYm5IZi9EI9u"
     },
     {
       "id": "u-teacher-1",
@@ -94,11 +100,12 @@
       "email": "priyanshu.teacher@sunshineclasses.net",
       "role": "TEACHER",
       "phone": "9999900004",
-      "passwordHash": "Teacher@123",
+      "passwordHash": "$2b$10$RfBxLlXzDGMYH1tZjMHc0uvSmYaM3lueVIUJO5gbOz.VDBiCzhxju",
       "status": "ACTIVE",
       "active": true,
       "mustChangePassword": true,
-      "forcePasswordChange": true
+      "forcePasswordChange": true,
+      "password_hash": "$2b$10$RfBxLlXzDGMYH1tZjMHc0uvSmYaM3lueVIUJO5gbOz.VDBiCzhxju"
     },
     {
       "id": "u-student-1",
@@ -107,12 +114,12 @@
       "email": "rahul.verma@sunshineclasses.net",
       "role": "STUDENT",
       "phone": "9999900005",
-      "password": "Sunshine@123",
-      "passwordHash": "Sunshine@123",
+      "passwordHash": "$2b$10$a4j.gxnru3s6IyPs0ZG32uFgZeeZs.6p2jnIDWuBEkvcneDKJTwae",
       "status": "ACTIVE",
       "active": true,
       "mustChangePassword": true,
-      "forcePasswordChange": true
+      "forcePasswordChange": true,
+      "password_hash": "$2b$10$a4j.gxnru3s6IyPs0ZG32uFgZeeZs.6p2jnIDWuBEkvcneDKJTwae"
     },
     {
       "id": "u-student-2",
@@ -121,12 +128,12 @@
       "email": "ananya.sharma@sunshineclasses.net",
       "role": "STUDENT",
       "phone": "9999900021",
-      "password": "Sunshine@123",
-      "passwordHash": "Sunshine@123",
+      "passwordHash": "$2b$10$K.syhJBEBdxrjCmP0e1JD.AekhM7xZmie7xsKJGK2XGZL7n5P6/b6",
       "status": "ACTIVE",
       "active": true,
       "mustChangePassword": true,
-      "forcePasswordChange": true
+      "forcePasswordChange": true,
+      "password_hash": "$2b$10$K.syhJBEBdxrjCmP0e1JD.AekhM7xZmie7xsKJGK2XGZL7n5P6/b6"
     },
     {
       "id": "u-student-3",
@@ -135,12 +142,13 @@
       "email": "aryan.patel@sunshineclasses.net",
       "role": "STUDENT",
       "phone": "9999900031",
-      "password": "Sunshine@123",
-      "passwordHash": "Sunshine@123",
+      "passwordHash": "$2b$10$yl5MlSYfmp1YzbqT/LjxDuoujW3RX6JWiw9B81R8iiE5zeUtIv5ma",
       "status": "ACTIVE",
       "active": true,
       "mustChangePassword": true,
-      "forcePasswordChange": true
+      "forcePasswordChange": true,
+      "password_hash": "$2b$10$yl5MlSYfmp1YzbqT/LjxDuoujW3RX6JWiw9B81R8iiE5zeUtIv5ma"
     }
-  ]
+  ],
+  "migratedToBcryptAt": "2026-12-26T07:08:31.038Z"
 }

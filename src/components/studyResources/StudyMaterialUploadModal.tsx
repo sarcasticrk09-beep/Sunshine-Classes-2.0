@@ -157,9 +157,14 @@ const uploadDocumentFile = async (
 
   if (finalUrl.startsWith('data:')) {
     try {
+      const { getCachedAccessToken } = await import('../../lib/supabase');
+      const authToken = getCachedAccessToken?.() || null;
+      const uploadHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (authToken) uploadHeaders['Authorization'] = `Bearer ${authToken}`;
       const apiRes = await fetch('/api/storage/upload', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: uploadHeaders,
         body: JSON.stringify({
           fileBase64: finalUrl,
           fileName: file.name,

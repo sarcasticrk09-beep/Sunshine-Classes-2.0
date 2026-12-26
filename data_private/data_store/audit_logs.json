@@ -1,0 +1,13 @@
+{
+  "initialized": true,
+  "items": [
+    {
+      "id": "l1",
+      "userId": "u1",
+      "username": "founder",
+      "action": "LOGIN",
+      "details": "Founder logged in from secure terminal",
+      "timestamp": "2026-06-27T08:00:00Z"
+    }
+  ]
+}

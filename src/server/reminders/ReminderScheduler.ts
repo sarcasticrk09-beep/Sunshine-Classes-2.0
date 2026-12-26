@@ -140,6 +140,9 @@ export class ReminderScheduler {
             billingMonth
           });
 
+          const recipientEmail = student?.email || student?.parentEmail || '';
+          const preferredChannel: FeeReminder['channel'] = recipientEmail ? 'EMAIL' : 'MANUAL';
+
           const reminderRecord: FeeReminder = {
             id: reminderId,
             reminderId,
@@ -153,44 +156,59 @@ export class ReminderScheduler {
             amount,
             dueDate: fee.dueDate,
             reminderType: matchingRule.type,
-            channel: 'MANUAL',
-            status: 'SENT',
+            channel: preferredChannel,
+            status: 'PENDING',
             scheduledAt: nowIso,
-            sentAt: nowIso,
             createdBy: systemUser,
             createdAt: nowIso,
             stageKey,
             message: messageText
           };
 
+          const provider = NotificationProviderFactory.getProvider(preferredChannel);
+          const sendResult = await provider.send(reminderRecord, messageText, { recipientEmail });
+          if (preferredChannel === 'EMAIL') {
+            if (sendResult.success) {
+              reminderRecord.status = 'SENT';
+              reminderRecord.sentAt = new Date().toISOString();
+            } else {
+              reminderRecord.status = 'FAILED';
+              reminderRecord.failureReason = sendResult.error || 'Email delivery failed.';
+            }
+          } else {
+            // No email address available; leave PENDING for manual follow-up rather than fabricating SENT
+            reminderRecord.status = 'PENDING';
+            reminderRecord.failureReason = 'No student/parent email address on file; queued for manual follow-up.';
+          }
+
           await setDoc(doc(db, 'fee_reminders', reminderId), reminderRecord);
           existingStageKeys.add(stageKey);
-
-          // Send via Notification Provider
-          const provider = NotificationProviderFactory.getProvider('MANUAL');
-          await provider.send(reminderRecord, messageText);
 
           // Audit & Events
           await AuditService.log(
             db,
             'SYSTEM',
             systemUser,
-            'REMINDER_GENERATED',
-            `Auto-generated ${matchingRule.type} reminder for student ${studentName} (${fee.studentId}), Fee: ${fee.id}`
+            reminderRecord.status === 'SENT' ? 'REMINDER_GENERATED' : 'REMINDER_QUEUED',
+            `Auto-generated ${matchingRule.type} reminder (${reminderRecord.status}) via ${preferredChannel} for student ${studentName} (${fee.studentId}), Fee: ${fee.id}`
           );
 
-          await TimelineService.record(
-            db,
-            fee.studentId,
-            'REMINDER_SENT',
-            `Auto Fee Reminder (${matchingRule.type})`,
-            `Scheduled notification generated for ${billingMonth} (Amount: ₹${amount}, Due: ${fee.dueDate})`,
-            systemUser,
-            'SYSTEM'
-          );
+          if (reminderRecord.status === 'SENT') {
+            await TimelineService.record(
+              db,
+              fee.studentId,
+              'REMINDER_SENT',
+              `Auto Fee Reminder (${matchingRule.type})`,
+              `Scheduled email notification sent for ${billingMonth} (Amount: ₹${amount}, Due: ${fee.dueDate})`,
+              systemUser,
+              'SYSTEM'
+            );
+          }
 
           await EventPublisher.publish(db, 'ReminderCreated', reminderRecord);
-          await EventPublisher.publish(db, 'ReminderSent', reminderRecord);
+          if (reminderRecord.status === 'SENT') {
+            await EventPublisher.publish(db, 'ReminderSent', reminderRecord);
+          }
 
           result.remindersGenerated++;
 

@@ -1,0 +1,65 @@
+{
+  "initialized": true,
+  "items": [
+    {
+      "id": "PAY-1001",
+      "subscriptionId": "sub1",
+      "studentId": "s1",
+      "studentName": "Rahul Verma",
+      "admissionNo": "SC-1001",
+      "batchId": "b2",
+      "batchName": "Class 10 - Evening Stars",
+      "month": "June 2026",
+      "amountPaid": 1200,
+      "paymentMethod": "UPI",
+      "transactionId": "UPI983104820491",
+      "paymentDate": "2026-06-02",
+      "status": "SUCCESS"
+    },
+    {
+      "id": "PAY-1002",
+      "subscriptionId": "sub2",
+      "studentId": "s2",
+      "studentName": "Priya Mishra",
+      "admissionNo": "SC-1002",
+      "batchId": "b2",
+      "batchName": "Class 10 - Evening Stars",
+      "month": "May 2026",
+      "amountPaid": 1200,
+      "paymentMethod": "CASH",
+      "transactionId": "CASH9401824",
+      "paymentDate": "2026-05-24",
+      "status": "SUCCESS"
+    },
+    {
+      "id": "PAY-1003",
+      "subscriptionId": "sub3",
+      "studentId": "s3",
+      "studentName": "Aditya Gupta",
+      "admissionNo": "SC-1003",
+      "batchId": "b3",
+      "batchName": "Class 9 - Foundation Group",
+      "month": "May 2026",
+      "amountPaid": 1000,
+      "paymentMethod": "CARD",
+      "transactionId": "TXN49310582",
+      "paymentDate": "2026-05-14",
+      "status": "SUCCESS"
+    },
+    {
+      "id": "PAY-1004",
+      "subscriptionId": "sub4",
+      "studentId": "s4",
+      "studentName": "Shreya Tiwari",
+      "admissionNo": "SC-1004",
+      "batchId": "b1",
+      "batchName": "Class 10 - Morning Excellence",
+      "month": "May 2026",
+      "amountPaid": 1200,
+      "paymentMethod": "NET_BANKING",
+      "transactionId": "TXN50210482",
+      "paymentDate": "2026-05-30",
+      "status": "SUCCESS"
+    }
+  ]
+}

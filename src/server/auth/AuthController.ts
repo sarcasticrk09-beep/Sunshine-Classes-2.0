@@ -1,3 +1,6 @@
+import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
 import { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { createClient } from '@supabase/supabase-js';
@@ -79,13 +82,25 @@ function getSafeRedirectUrl(req: Request, rawRedirect?: string): string {
       return fallbackUrl;
     }
 
-    const allowedHosts = new Set<string>([host.toLowerCase()]);
-    const appUrl = process.env.APP_URL || process.env.PUBLIC_APP_URL || '';
-    if (appUrl) {
-      try {
-        allowedHosts.add(new URL(appUrl).host.toLowerCase());
-      } catch {
-        // Ignore malformed APP_URL
+    const allowedHosts = new Set<string>([
+      'sunshineclasses.net',
+      'www.sunshineclasses.net',
+    ]);
+    // Allow current request host only for AI Studio preview or local dev
+    if (
+      host.toLowerCase().startsWith('localhost') ||
+      host.toLowerCase().startsWith('127.0.0.1') ||
+      host.toLowerCase().endsWith('.run.app')
+    ) {
+      allowedHosts.add(host.toLowerCase());
+    }
+    for (const candidateUrl of [process.env.APP_URL, process.env.PUBLIC_APP_URL, process.env.VITE_SITE_URL]) {
+      if (candidateUrl) {
+        try {
+          allowedHosts.add(new URL(candidateUrl).host.toLowerCase());
+        } catch {
+          // Ignore malformed URL
+        }
       }
     }
 
@@ -371,19 +386,50 @@ export class AuthController {
     };
   }
 
+  private static matchesLegacySha256(candidatePassword: string, storedValue: unknown): boolean {
+    if (typeof storedValue !== 'string' || !storedValue.startsWith('sha256_')) return false;
+    const expected = 'sha256_' + crypto.createHash('sha256').update(candidatePassword).digest('hex');
+    const a = Buffer.from(storedValue);
+    const b = Buffer.from(expected);
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  }
+
   private static async verifyPasswordAgainstAccount(
     user: any,
     candidatePassword: string
   ): Promise<{ matched: boolean; syncHash?: string }> {
     const storedHash = user.password_hash || user.passwordHash || '';
 
-    // 1. Strict bcrypt comparison against stored password_hash
+    // 1. Strict bcrypt comparison against stored password_hash / passwordHash
     if (storedHash && PasswordService.isBcryptHash(storedHash)) {
       const ok = await PasswordService.comparePassword(candidatePassword, storedHash);
       if (ok) return { matched: true };
     }
 
-    // 2. Verify directly with Supabase Auth (handles passwords updated via email recovery link)
+    // 2. Check bcrypt hash hydrated from private server store (covers records whose DB row lacks a bcrypt hash yet)
+    const memUser =
+      (user.id && memoryStore?.users && !Array.isArray(memoryStore.users) ? memoryStore.users[user.id] : null) ||
+      (user.username
+        ? getMemoryUsers().find(
+            (u: any) => String(u?.username || '').toLowerCase() === String(user.username).toLowerCase()
+          )
+        : null);
+    const memHash = memUser?.password_hash || memUser?.passwordHash || '';
+    if (memHash && memHash !== storedHash && PasswordService.isBcryptHash(memHash)) {
+      const ok = await PasswordService.comparePassword(candidatePassword, memHash);
+      if (ok) return { matched: true, syncHash: memHash };
+    }
+
+    // 3. One-time safe cryptographic upgrade for legacy sha256_ hashes created by older versions
+    const legacyHash = [user.password_hash, user.passwordHash, user.password].find(
+      (v) => typeof v === 'string' && v.startsWith('sha256_')
+    );
+    if (legacyHash && AuthController.matchesLegacySha256(candidatePassword, legacyHash)) {
+      const upgradedHash = await PasswordService.hashPassword(candidatePassword);
+      return { matched: true, syncHash: upgradedHash };
+    }
+
+    // 4. Verify directly with Supabase Auth (handles passwords updated via email recovery link)
     const userEmail = normalizeEmail(user.email || '');
     if (userEmail && isServerSupabaseConfigured) {
       const authClient = getRecoverySupabaseClient();
@@ -428,6 +474,41 @@ export class AuthController {
         memoryStore.users[userId].updated_at = nowIso;
         delete memoryStore.users[userId].password;
       }
+    }
+
+    // Persist updated bcrypt hash to private server users store so updates survive restarts
+    try {
+      const usersFile = path.join(process.cwd(), 'data_private', 'data_store', 'users.json');
+      if (fs.existsSync(usersFile)) {
+        const raw = JSON.parse(fs.readFileSync(usersFile, 'utf-8'));
+        const items: any[] = Array.isArray(raw) ? raw : Array.isArray(raw?.items) ? raw.items : [];
+        let changed = false;
+        for (const u of items) {
+          if (
+            u &&
+            (String(u.id) === String(userId) ||
+              (username && String(u.username || '').toLowerCase() === username.toLowerCase()))
+          ) {
+            u.password_hash = passwordHash;
+            u.passwordHash = passwordHash;
+            u.force_password_change = forceChange;
+            u.forcePasswordChange = forceChange;
+            u.must_change_password = forceChange;
+            u.mustChangePassword = forceChange;
+            u.updatedAt = nowIso;
+            delete u.password;
+            changed = true;
+          }
+        }
+        if (changed) {
+          const tmpPath = `${usersFile}.${process.pid}.${Date.now()}.tmp`;
+          const payload = Array.isArray(raw) ? items : { ...raw, items };
+          fs.writeFileSync(tmpPath, JSON.stringify(payload, null, 2), 'utf-8');
+          fs.renameSync(tmpPath, usersFile);
+        }
+      }
+    } catch {
+      // Non-blocking private store persistence
     }
 
     const seedUser = SEED_USERS.find(
@@ -979,10 +1060,10 @@ export class AuthController {
               });
               sentViaSmtp = true;
             } else if (linkErr) {
-              console.warn('[AuthController.requestPasswordReset] Admin link note:', linkErr.message);
+              console.warn('[AuthController.requestPasswordReset] Admin recovery link generation skipped.');
             }
-          } catch (err: any) {
-            console.warn('[AuthController.requestPasswordReset] Brevo SMTP recovery error:', err?.message);
+          } catch {
+            console.warn('[AuthController.requestPasswordReset] Brevo email delivery failed; attempting Supabase Auth fallback.');
           }
         }
 
@@ -992,10 +1073,10 @@ export class AuthController {
               redirectTo: safeRedirectTo,
             });
             if (error) {
-              console.warn('[AuthController.requestPasswordReset] Supabase reset note:', error.message);
+              console.warn('[AuthController.requestPasswordReset] Supabase recovery fallback declined.');
             }
-          } catch (err: any) {
-            console.warn('[AuthController.requestPasswordReset] Supabase call error:', err?.message);
+          } catch {
+            console.warn('[AuthController.requestPasswordReset] Supabase recovery fallback failed.');
           }
         }
       }
