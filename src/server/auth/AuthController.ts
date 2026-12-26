@@ -1204,10 +1204,32 @@ export class AuthController {
       let dispatchChannel = 'NONE';
 
       if (emailToSend) {
-        let sentViaSmtp = false;
+        let sentViaSupabase = false;
 
-        // Prefer delivering the real one-time Supabase recovery link through Brevo SMTP when configured
-        if (isSmtpConfigured() && serverSupabase?.auth?.admin?.generateLink) {
+        // Primary: deliver recovery emails via Supabase Auth
+        try {
+          const { error } = await authClient.auth.resetPasswordForEmail(emailToSend, {
+            redirectTo: safeRedirectTo,
+          });
+          if (!error) {
+            sentViaSupabase = true;
+            dispatchChannel = 'SUPABASE_AUTH';
+          } else {
+            console.warn(
+              '[AuthController.requestPasswordReset] Supabase Auth recovery email declined:',
+              error.status || '',
+              error.message || 'unknown_error'
+            );
+          }
+        } catch (sbErr: any) {
+          console.warn(
+            '[AuthController.requestPasswordReset] Supabase Auth recovery email failed:',
+            sbErr?.message || 'unknown_error'
+          );
+        }
+
+        // Secondary fallback: Brevo SMTP/API only if Supabase Auth failed and Brevo is configured
+        if (!sentViaSupabase && isSmtpConfigured() && serverSupabase?.auth?.admin?.generateLink) {
           try {
             const { data: linkData, error: linkErr } = await serverSupabase.auth.admin.generateLink({
               type: 'recovery',
@@ -1216,32 +1238,27 @@ export class AuthController {
             });
             const actionLink = linkData?.properties?.action_link;
             if (!linkErr && actionLink) {
-              await EmailService.sendPasswordRecoveryEmail({
+              const mailResult = await EmailService.sendPasswordRecoveryEmail({
                 to: emailToSend,
                 recoveryUrl: actionLink,
               });
-              sentViaSmtp = true;
-              dispatchChannel = 'BREVO';
+              if (mailResult?.success) {
+                dispatchChannel = 'BREVO';
+              } else {
+                console.warn('[AuthController.requestPasswordReset] Brevo fallback returned unsuccessful status.');
+              }
             } else if (linkErr) {
-              console.warn('[AuthController.requestPasswordReset] Admin recovery link generation skipped.');
+              console.warn(
+                '[AuthController.requestPasswordReset] Admin recovery link generation skipped:',
+                linkErr.status || '',
+                linkErr.message || 'unknown_error'
+              );
             }
-          } catch {
-            console.warn('[AuthController.requestPasswordReset] Brevo email delivery failed; attempting Supabase Auth fallback.');
-          }
-        }
-
-        if (!sentViaSmtp) {
-          try {
-            const { error } = await authClient.auth.resetPasswordForEmail(emailToSend, {
-              redirectTo: safeRedirectTo,
-            });
-            if (!error) {
-              dispatchChannel = 'SUPABASE_AUTH';
-            } else {
-              console.warn('[AuthController.requestPasswordReset] Supabase recovery fallback declined.');
-            }
-          } catch {
-            console.warn('[AuthController.requestPasswordReset] Supabase recovery fallback failed.');
+          } catch (smtpErr: any) {
+            console.warn(
+              '[AuthController.requestPasswordReset] Brevo fallback delivery failed:',
+              smtpErr?.message || 'unknown_error'
+            );
           }
         }
       }

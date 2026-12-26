@@ -6258,83 +6258,91 @@ Sunshine Classes — *Excellence in Education* ☀️`;
 
   const ensureSeedUsersExist = async () => {
     console.log("[Supabase Init] Running background seed users assertion...");
+    if (!isServerSupabaseConfigured) {
+      console.log("[Supabase Init] Skipping seed users assertion: Supabase is not configured.");
+      return;
+    }
     try {
-      const authInstance = getAdminAuth();
-      for (const user of SEED_USERS) {
-        if (!user.email) continue;
-        
-        let uid = user.id;
-        let exists = false;
-        let authUserRecord: any = null;
-
-        try {
-          authUserRecord = await authInstance.getUserByEmail(user.email);
-          exists = true;
-          uid = authUserRecord.uid;
-          console.log(`[Supabase Init] Seed user email "${user.email}" already exists with UID: ${uid}`);
-        } catch (authErr: any) {
-          if (authErr.code !== 'auth/user-not-found') {
-            console.warn(`[Supabase Init] Error checking user "${user.email}":`, authErr.message);
+      const authUsersByEmail = new Map<string, any>();
+      try {
+        const { data: listed, error: listErr } = await serverSupabase.auth.admin.listUsers({
+          page: 1,
+          perPage: 1000
+        });
+        if (listErr) {
+          console.warn("[Supabase Init] Could not list Auth users:", listErr.message);
+        } else if (Array.isArray(listed?.users)) {
+          for (const au of listed.users) {
+            if (au?.email) {
+              authUsersByEmail.set(String(au.email).toLowerCase(), au);
+            }
           }
         }
+      } catch (listEx: any) {
+        console.warn("[Supabase Init] Auth listUsers exception:", listEx?.message || listEx);
+      }
 
-        if (!exists) {
+      for (const user of SEED_USERS) {
+        if (!user.email) continue;
+        const normalizedEmail = user.email.trim().toLowerCase();
+        let authUser = authUsersByEmail.get(normalizedEmail);
+        let uid: string | undefined = authUser?.id;
+
+        if (!authUser) {
           try {
-            const rawPassword = user.password || 'Sunshine@123';
-            console.log(`[Supabase Init] Creating seed user "${user.username}" (${user.email}) in Supabase Auth...`);
-            authUserRecord = await authInstance.createUser({
-              email: user.email,
-              password: rawPassword,
-              displayName: user.name || user.username,
-              emailVerified: true
+            const generatedPassword = crypto.randomBytes(24).toString("base64url");
+            console.log(`[Supabase Init] Creating missing Auth user "${user.username}" (${normalizedEmail})...`);
+            const { data: created, error: createErr } = await serverSupabase.auth.admin.createUser({
+              email: normalizedEmail,
+              password: generatedPassword,
+              user_metadata: { name: user.name || user.username },
+              email_confirm: true
             });
-            uid = authUserRecord.uid;
-            console.log(`[Supabase Init] Created seed user "${user.username}" successfully with UID: ${uid}`);
-          } catch (createErr: any) {
-            console.error(`[Supabase Init] Failed to create seed user "${user.email}" in Supabase Auth:`, createErr.message);
+            if (createErr) {
+              console.warn(`[Supabase Init] Auth create skipped for "${normalizedEmail}":`, createErr.message);
+              continue;
+            }
+            authUser = created?.user;
+            uid = authUser?.id;
+          } catch (createEx: any) {
+            console.warn(`[Supabase Init] Auth create failed for "${normalizedEmail}":`, createEx?.message || createEx);
             continue;
           }
         }
 
-        // Ensure matching Supabase profile document exists
+        if (!uid) continue;
+
+        // Upsert directly to public.users using real PostgreSQL snake_case columns
         try {
-          const docRef = adminDb.collection("users").doc(uid);
-          const docSnap = await docRef.get();
-          const docExists = typeof docSnap.exists === "function" ? docSnap.exists() : Boolean(docSnap.exists);
-          
-          if (!docExists) {
-            console.log(`[Supabase Init] Database profile missing for UID "${uid}". Creating profile...`);
-            const newProfile = {
-              id: uid,
-              uid: uid,
-              username: user.username,
-              name: user.name || user.username,
-              email: user.email,
-              role: user.role,
-              phone: user.phone || '',
-              active: true,
-              mustChangePassword: false,
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString()
-            };
-            await docRef.set(newProfile);
+          const { error: upsertErr } = await serverSupabase
+            .from("users")
+            .upsert(
+              {
+                id: uid,
+                username: user.username,
+                name: user.name || user.username,
+                email: normalizedEmail,
+                role: String(user.role || "STUDENT").toUpperCase(),
+                phone: user.phone || "",
+                status: "ACTIVE",
+                must_change_password: false,
+                updated_at: new Date().toISOString()
+              },
+              { onConflict: "email" }
+            );
+
+          if (upsertErr) {
+            console.warn(`[Supabase Init] public.users upsert failed for "${normalizedEmail}":`, upsertErr.message);
           } else {
-            await docRef.set({
-              role: user.role,
-              active: true,
-              username: user.username,
-              email: user.email,
-              id: uid,
-              uid: uid
-            }, { merge: true });
+            console.log(`[Supabase Init] Synced public.users profile for "${normalizedEmail}" (${user.role}).`);
           }
         } catch (dbErr: any) {
-          console.error(`[Supabase Init] Failed to synchronize profile for "${user.email}":`, dbErr.message);
+          console.error(`[Supabase Init] Failed to synchronize profile for "${normalizedEmail}":`, dbErr?.message || dbErr);
         }
       }
       console.log("[Supabase Init] Seed users assertion completed successfully.");
     } catch (err: any) {
-      console.error("[Supabase Init] Error in ensureSeedUsersExist:", err.message);
+      console.error("[Supabase Init] Error in ensureSeedUsersExist:", err?.message || err);
     }
   };
 
